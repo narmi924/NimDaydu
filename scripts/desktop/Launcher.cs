@@ -1,22 +1,29 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
 internal static class Launcher
 {
+    static string Localize(string english, string chinese)
+    {
+        return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? chinese : english;
+    }
+
 #if START
     const string Script = "start.ps1";
-    const string Working = "正在启动本机字幕服务…";
-    const string Done = "字幕服务已就绪，可以打开 Chrome 字幕。";
+    static readonly string Working = Localize("Starting the local caption service…", "正在启动本机字幕服务…");
+    static readonly string Done = Localize("Captions are ready. Open NimDaydu in Chrome.", "字幕服务已就绪，可以打开 Chrome 字幕。");
 #else
     const string Script = "stop.ps1";
-    const string Working = "正在关闭本机字幕服务…";
-    const string Done = "字幕服务已关闭。";
+    static readonly string Working = Localize("Stopping the local caption service…", "正在关闭本机字幕服务…");
+    static readonly string Done = Localize("The caption service has stopped.", "字幕服务已关闭。");
 #endif
 
     static void RunScript()
@@ -25,7 +32,9 @@ internal static class Launcher
         using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("project.txt")))
             project = reader.ReadToEnd();
         if (!File.Exists(Path.Combine(project, Script)))
-            throw new FileNotFoundException("找不到项目。请在 NimDaydu 文件夹重新运行 scripts\\Install-DesktopLaunchers.ps1。");
+            throw new FileNotFoundException(Localize(
+                @"Project folder not found. Run scripts\Install-DesktopLaunchers.ps1 from the NimDaydu folder.",
+                @"找不到项目。请在 NimDaydu 文件夹重新运行 scripts\Install-DesktopLaunchers.ps1。"));
 
         // A second desktop click waits for the first start or stop to finish.
         using (var gate = new Mutex(false, @"Local\NimDayduDesktopControl"))
@@ -37,18 +46,22 @@ internal static class Launcher
                 var info = new ProcessStartInfo
                 {
                     FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
-                    Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\\" + Script,
+                    Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \""
+                        + "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); "
+                        + "[Threading.Thread]::CurrentThread.CurrentUICulture = '" + Localize("en", "zh-CN") + "'; "
+                        + "try { & .\\" + Script + " } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\"",
                     WorkingDirectory = project,
                     UseShellExecute = false,
                     CreateNoWindow = true,
-                    RedirectStandardError = true
+                    RedirectStandardError = true,
+                    StandardErrorEncoding = Encoding.UTF8
                 };
                 using (var process = Process.Start(info))
                 {
                     string error = process.StandardError.ReadToEnd();
                     process.WaitForExit();
                     if (process.ExitCode != 0)
-                        throw new InvalidOperationException(String.IsNullOrWhiteSpace(error) ? Script + " 执行失败。" : error.Trim());
+                        throw new InvalidOperationException(String.IsNullOrWhiteSpace(error) ? Script + Localize(" failed.", " 执行失败。") : error.Trim());
                 }
             }
             finally { gate.ReleaseMutex(); }
