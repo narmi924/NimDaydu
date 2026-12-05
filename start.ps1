@@ -13,7 +13,26 @@ if ($health) {
     if (-not $health.ready) { throw 'NimDaydu is running but its model is not ready. Read .nimdaydu/service.err.log, then stop and restart.' }
     Write-Host 'NimDaydu is already running.'
 } else {
-    $process = Start-Process -FilePath $pythonPath -ArgumentList @('-m', 'uvicorn', 'nimdaydu.app:app', '--host', '127.0.0.1', '--port', '8765', '--ws-max-size', '262144', '--no-access-log') -WorkingDirectory $serviceDir -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $stateDir 'service.out.log') -RedirectStandardError (Join-Path $stateDir 'service.err.log')
+    # Give the service its own log handles so the desktop launcher's stderr pipe
+    # closes when PowerShell exits, even while the service keeps running.
+    $servicePid = @'
+import subprocess
+import sys
+from pathlib import Path
+
+service_dir, state_dir = map(Path, sys.argv[1:])
+with (state_dir / "service.out.log").open("wb") as out, (state_dir / "service.err.log").open("wb") as err:
+    process = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "nimdaydu.app:app", "--host", "127.0.0.1",
+         "--port", "8765", "--ws-max-size", "262144", "--no-access-log"],
+        cwd=service_dir, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+        close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+print(process.pid)
+'@ | & $pythonPath - $serviceDir $stateDir
+    if ($LASTEXITCODE -ne 0) { throw 'Could not launch the local service.' }
+    $process = Get-Process -Id ([int]$servicePid) -ErrorAction SilentlyContinue
+    if (-not $process) { throw 'Service exited. Read .nimdaydu/service.err.log.' }
     @{ pid = $process.Id; startTime = $process.StartTime.ToUniversalTime().ToString('o'); executable = $pythonPath } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stateDir 'process.json') -Encoding utf8
     # Wait for the speech engine. The extension requests the translator separately.
     $deadline = (Get-Date).AddSeconds(90)
