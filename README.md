@@ -31,7 +31,7 @@ After the initial model download, NimDaydu works offline without an account or A
 
 | System | Install from the project folder | Start the local service |
 |---|---|---|
-| Windows 10 or 11, 64-bit | Install uv and Node.js LTS, then run the setup script below. | Double-click the green **NimDaydu 启动.exe** on your desktop, or open `Start-NimDaydu.cmd` from the project folder. |
+| Windows 10 or 11, 64-bit | Install uv and Node.js LTS, then run the setup script below. | Double-click the green **NimDaydu Start.exe** on your desktop, or open `Start-NimDaydu.cmd` from the project folder. |
 | macOS 15 or later, Apple silicon | `bash setup.sh` | Double-click `Start-NimDaydu.command` in Finder, or run `bash start.sh`. |
 | Ubuntu 24.04, x86-64 | `bash setup.sh` in a folder on the Linux filesystem | `bash start.sh` |
 
@@ -49,7 +49,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
 1. In `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the project's `extension/.output/chrome-mv3` folder. Pin NimDaydu from the extensions menu.
 2. Start the local service. On a regular web page, open the NimDaydu side panel and click **Play English sample**.
 3. In the sample tab, click the NimDaydu toolbar icon, click **Start**, then play the audio. English appears as the sample plays, followed by Chinese.
-4. Click **End** to finish. To free model memory, use the red **NimDaydu 关闭.exe** or `Stop-NimDaydu.cmd` on Windows, `Stop-NimDaydu.command` on macOS, or `bash stop.sh` on macOS and Ubuntu.
+4. Click **End** to finish. To free model memory, use the red **NimDaydu Stop.exe** or `Stop-NimDaydu.cmd` on Windows, `Stop-NimDaydu.command` on macOS, or `bash stop.sh` on macOS and Ubuntu.
 
 ## Use NimDaydu
 
