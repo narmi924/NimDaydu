@@ -20,8 +20,5 @@ OUTPUTS/
 *.log
 
 
-# figure builds: the README copies live in docs/images
-docs/dev/figures/*/*.look/
-docs/dev/figures/*/*.png
-docs/dev/figures/*/*.svg
-docs/dev/figures/*/*.layout.json
+# figure sources stay local; the README copies live in docs/images
+docs/dev/figures/

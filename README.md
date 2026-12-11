@@ -64,11 +64,11 @@ By default, each session is saved in `OUTPUTS` as `transcript.txt` and `session.
 
 ## How it works
 
-![Architecture of the Chrome extension, local models, and transcript files](docs/images/architecture.en.png)
+![Architecture of the Chrome extension, local models, and transcript files](docs/images/architecture.en.svg)
 
-Moonshine streams English as you listen. The diagrams follow a meeting with Parakeet reviewing the audio on the CPU. On compatible Windows computers, Nano performs that step and checks Moonshine’s draft against the audio. Hy-MT2 translates stable phrases into Chinese using llama.cpp, with Vulkan on Windows, Metal on macOS, or the CPU. The extension and local service communicate over `127.0.0.1`.
+Moonshine streams English as you listen. A second model reads the same audio and settles each phrase: Nano INT8 on Windows x64 with AVX2, which also checks Moonshine’s draft, and Parakeet v3 on other computers. Hy-MT2 translates finished lines into Chinese with llama.cpp on Vulkan, Metal or the CPU. The extension and the local service talk over `127.0.0.1`. The second figure follows one line from AMI meeting IS1008a as it appeared in the side panel.
 
-![Sequence of live English, early Chinese, and finalized bilingual captions](docs/images/sequence.en.png)
+![One line from an AMI meeting: Moonshine hears “gold”, Nano corrects it to “goal”, and the Chinese is translated again](docs/images/caption-timeline.en.png)
 
 ## Why NimDaydu
 
