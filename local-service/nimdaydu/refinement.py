@@ -11,6 +11,7 @@ import numpy as np
 
 from .config import ROOT
 from .engine import MoonshineEngine
+from .nano import NanoRefiner, supports_nano
 from .segmentation import join_fragments
 from .system import SETUP_SCRIPT
 
@@ -23,11 +24,14 @@ REFINER_CHOICE = ROOT / 'models/refiner.json'
 FINISH_TIMEOUT = 5.0
 
 
-def selected_refiner():
+def selected_refiner(default='parakeet-v3'):
     # Installs from before v0.6 have Parakeet v3 and no choice file.
     if REFINER_CHOICE.exists():
-        return json.loads(REFINER_CHOICE.read_text(encoding='utf-8'))['refiner']
-    return 'parakeet-v3'
+        name = json.loads(REFINER_CHOICE.read_text(encoding='utf-8-sig'))['refiner']
+        if name == 'nano-int8' and not supports_nano():
+            return 'parakeet-v3'
+        return name
+    return default
 
 
 def join_drafts(previous, current, overlap=False):
@@ -103,7 +107,26 @@ class SherpaRefiner:
         return result.text.strip(), spans
 
 
-def recognize_region(model, samples, rate, origin, start, end, speech=()):
+def create_refiner():
+    name = selected_refiner()
+    return NanoRefiner() if name == 'nano-int8' else SherpaRefiner(name)
+
+
+def draft_hint(drafts, left, right):
+    parts = []
+    for draft in drafts:
+        start, end = draft['start'], draft['end']
+        if end <= left or start >= right or end <= start:
+            continue
+        words = draft['text'].split()
+        scale = len(words) / (end - start)
+        first = max(0, round((left - start) * scale))
+        last = max(0, round((right - start) * scale))
+        parts.extend(words[first:last])
+    return ' '.join(parts)
+
+
+def recognize_region(model, samples, rate, origin, start, end, speech=(), hints=()):
     """Recover audible holes by decoding the same sound with different context."""
     if not np.any(samples):
         return []
@@ -113,7 +136,12 @@ def recognize_region(model, samples, rate, origin, start, end, speech=()):
         last = min(len(samples), round((right - origin) * rate))
         if last <= first:
             return []
-        text, spans = model.transcribe(samples[first:last], rate)
+        audio = samples[first:last]
+        if hints:
+            hint = draft_hint(hints, origin + first / rate, origin + last / rate)
+            text, spans = model.transcribe(audio, rate, hint)
+        else:
+            text, spans = model.transcribe(audio, rate)
         if text and not spans:
             raise ValueError('The recognizer returned text without word timestamps.')
         t = origin + first / rate
@@ -147,14 +175,21 @@ def recognize_region(model, samples, rate, origin, start, end, speech=()):
 
 
 class RefinedEngine:
-    """Keep native English drafts live while Parakeet reads every sample in order."""
+    """Keep English drafts live while the acoustic refiner reads each window in order."""
     STRIDE = 5.6
     HISTORY = 5.0
     LOOKAHEAD = 1.0
 
-    def __init__(self, model='hybrid', draft_factory=None, refiner_factory=SherpaRefiner):
+    def __init__(self, model='hybrid', draft_factory=None, refiner_factory=create_refiner):
         self.refiner = refiner_factory()
-        self.draft = draft_factory('small') if draft_factory else MoonshineEngine('small', max_segment_seconds=6.0)
+        if isinstance(self.refiner, NanoRefiner):
+            self.STRIDE = 4.0
+        try:
+            self.draft = draft_factory('small') if draft_factory else MoonshineEngine('small', max_segment_seconds=6.0)
+        except Exception:
+            if isinstance(self.refiner, NanoRefiner):
+                self.refiner.close()
+            raise
         self.model = 'hybrid'
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='nimdaydu-refine')
         self.condition = threading.Condition(threading.RLock())
@@ -185,7 +220,7 @@ class RefinedEngine:
             if d['end'] <= start or d['start'] >= end:
                 continue
             # Only the provisional display uses estimated word positions.
-            # The immutable subtitle below uses Parakeet token timestamps.
+            # The settled subtitle below uses the acoustic refiner's word timestamps.
             tokens = d['text'].split()
             span = max(.001, d['end'] - d['start'])
             a = max(0, round((start - d['start']) / span * len(tokens)))
@@ -255,12 +290,13 @@ class RefinedEngine:
         samples = self.window.slice(origin, min(self.window.end / rate, end + self.LOOKAHEAD))
         self.next_start = end
         speech = [d for d in self.drafts.values() if d['start'] < end and d['end'] > start]
+        hints = sorted(self.drafts.values(), key=lambda d: d['start']) if isinstance(self.refiner, NanoRefiner) else ()
         submitted = time.perf_counter()
         def recognize():
             began = time.perf_counter()
             if samples is None:
                 raise ValueError('Audio no longer buffered')
-            result = recognize_region(self.refiner, samples, rate, origin, start, end, speech)
+            result = recognize_region(self.refiner, samples, rate, origin, start, end, speech, hints)
             return result, began - submitted, time.perf_counter() - began
         future = self.pool.submit(recognize)
         self.pending[future] = (start, end)
@@ -304,7 +340,8 @@ class RefinedEngine:
         self.revision = 0
         self.confirmed = end
         self.last_preview = None
-        self.drafts = {k: d for k, d in self.drafts.items() if d['end'] > end}
+        keep_after = end - self.HISTORY if isinstance(self.refiner, NanoRefiner) else end
+        self.drafts = {k: d for k, d in self.drafts.items() if d['end'] > keep_after}
         self._publish_preview()
 
     def pause(self):
@@ -334,6 +371,8 @@ class RefinedEngine:
         self.finish()
         self.draft.close()
         self.pool.shutdown(wait=True, cancel_futures=True)
+        if isinstance(self.refiner, NanoRefiner):
+            self.refiner.close()
 
 
 def create_engine(model):

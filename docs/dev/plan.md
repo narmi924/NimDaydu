@@ -1,10 +1,25 @@
 # NimDaydu 开发方案
 
-NimDaydu 帮助听英语通话和视频的人边听边看双语字幕。Moonshine 先给英文草稿，Parakeet 从连续原音定稿，Hy-MT2 负责英译中。本机持续更新的 `OUTPUTS/…/session.json` 可直接供外部程序读取。安装和操作见 [中文 README](../../README.zh-CN.md)。
+NimDaydu 帮助听英语通话和视频的人边听边看双语字幕。Moonshine 先给英文草稿，Parakeet 或 Windows 原生 Nano 从连续原音定稿，Hy-MT2 负责英译中。本机持续更新的 `OUTPUTS/…/session.json` 可直接供外部程序读取。安装和操作见 [中文 README](../../README.zh-CN.md)。
 
 公开版以免费、本机英译中为主，README 提供英文和简体中文。扩展保留中英双语字幕，并独立记住界面语言。
 
 Windows 的日常入口是桌面的启动、关闭 EXE。macOS 沿用已在 Mac 实机正常使用的主分支版本（`c256f24`）的 Finder 双击入口。Ubuntu 使用同一套启动和停止脚本。
+
+## 会议字幕响应与 Nano 复核实验
+
+日常会议中的英文草稿已经很快、准确度够用，中文速度也可接受。最终版本优先保住这份响应，同时争取更早看到中文、更少误解金额或否定、更低的整机负担。比较基线是日常会议原先使用的 Moonshine + Parakeet + Hy-MT2。单独降低英文词错误率不足以更换默认模型。
+
+1. 在项目临时目录复用原版 Nano 和已保存的三分钟 AMI 会议。记录各复核窗口实际可见的 Moonshine 草稿、原版 Nano 编码与解码耗时。人工参考稿仅用于评分。
+2. 在 C 解码器试验按块验证草稿。候选分词使用 Nano 词表，逐位置接受与声学贪心解码一致的词元，在首处分歧采用模型选择。比较词元连续命中、输出和词时间、复核墙钟及 CPU 时间。用原版 Nano 对照实现正确性。
+3. 检查独立可省的开销，包括重复建频谱表、CPU 权重展开和加载峰值。按实际占比选择实验；上下文、已说完的短回答与词时间均须保留。离线教师训练另需训练语料，本次保留 EdAcc 与 AMI 作为评估集。
+4. 用候选配置和当前版本在相同条件下回放实际 Chrome 字幕。比较开场英文、首次中文、相同人工标注词到定稿中文的长尾、关键错误、音频积压、CPU 时间和峰值内存。将有希望的结果与运行波动区分后决定默认版本。
+
+### 开源版默认选择
+
+支持 AVX2 的 Windows x64 新装混合模式默认使用原生 Nano INT8，连续讲话时按 4 秒步长复核。macOS Apple 芯片、Ubuntu x86-64 和缺少该指令集的 Windows 电脑默认使用 Parakeet v3。安装器保留已记录的复核器，旧 Windows 安装可运行 `setup.ps1 -Refiner nano-int8` 切换。三个平台均沿用 Moonshine Small 实时英文和 Hy-MT2 中文。
+
+完整指标、测试条件、原型和最终版本的差别见[实验记录](../experiments.md)。原生构建命令见[第三方组件说明](../../THIRD_PARTY_NOTICES.md)。本机复测材料在 `tmp/cohere-eval/`，`native_score.py native-baseline-long native-nano-joined-long` 复算长会，`native_score.py native-parakeet-joined-hold native-nano-paired-hold` 复算相邻时段的短会，`trial_worker.py int8exactspec all` 复算 WSL 原型。
 
 ## Cicada 可借鉴的 27 项
 
@@ -47,11 +62,11 @@ Windows 的日常入口是桌面的启动、关闭 EXE。macOS 沿用已在 Mac 
 
 **不新增付费转录服务，不把音频上传到 Lightsail，不设置付费 ASR 自动回退。** Lightsail 暂时不参与主链路。用户的电脑比现有小型服务器更适合做本地推理。
 
-完全零延迟不能作为承诺：识别需要积累音频，英译中需要足够上下文。根据用户最新决定，英文草稿立即显示并允许修订；中文等待句子整理、翻译完成后一次显示，允许少量额外等待。两条显示链路分开，英文不再等待分句与翻译。已经取得的本机实测数据见 [docs/benchmarks.md](docs/benchmarks.md)。
+完全零延迟不能作为承诺：识别需要积累音频，英译中需要足够上下文。根据用户最新决定，英文草稿立即显示并允许修订；中文等待句子整理、翻译完成后一次显示，允许少量额外等待。两条显示链路分开，英文不再等待分句与翻译。已经取得的本机实测数据见 [docs/benchmarks.md](benchmarks.md)。
 
 ### 1.1 首版实施记录
 
-2026-10-07 已完成 `extension/`、`local-service/`、模型下载、启动/停止脚本及 [README.md](README.md)。Chrome 中的真实标签页声音已通过 tabCapture → AudioWorklet → 本机 ASR → 本机翻译 → 双语侧栏链路。未新增付费服务，也未调用真实 DeepSeek API。
+2026-10-07 已完成 `extension/`、`local-service/`、模型下载、启动/停止脚本及 [README.md](../../README.md)。Chrome 中的真实标签页声音已通过 tabCapture → AudioWorklet → 本机 ASR → 本机翻译 → 双语侧栏链路。未新增付费服务，也未调用真实 DeepSeek API。
 
 默认线程池导致 Small/Medium 原始实测不能稳定实时；使用上游提供的 `MOONSHINE_ORT_SINGLE_THREAD=1` 后，Small 的推理时间/音频时长比从约 1.02 降到 0.37。默认选择 Small，首个非空草稿约 0.66 秒，合成短句句尾后的定稿延迟约 0.25–0.72 秒。这些数据不代表真实多人会议的准确率或延迟保证。
 

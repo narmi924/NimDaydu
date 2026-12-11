@@ -2,8 +2,23 @@ import threading
 
 import numpy as np
 
+from nimdaydu import refinement
 from nimdaydu.protocol import AudioFrame
 from nimdaydu.refinement import AudioWindow, RefinedEngine
+
+
+def test_saved_refiner_survives_upgrades_and_a_shared_windows_linux_checkout(tmp_path, monkeypatch):
+    choice = tmp_path / 'refiner.json'
+    monkeypatch.setattr(refinement, 'REFINER_CHOICE', choice)
+    assert refinement.selected_refiner() == 'parakeet-v3'  # existing weights before setup
+    assert refinement.selected_refiner(default='nano-int8') == 'nano-int8'
+    choice.write_text('{"refiner": "parakeet-v2"}')
+    assert refinement.selected_refiner(default='nano-int8') == 'parakeet-v2'
+    choice.write_text('{"refiner": "nano-int8"}')
+    monkeypatch.setattr(refinement, 'supports_nano', lambda: False)
+    assert refinement.selected_refiner() == 'parakeet-v3'
+    monkeypatch.setattr(refinement, 'supports_nano', lambda: True)
+    assert refinement.selected_refiner() == 'nano-int8'
 
 
 class Draft:

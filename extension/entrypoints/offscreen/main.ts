@@ -76,13 +76,13 @@ const serviceQueue = new TranslationQueue(
     const timing = captionTimes.get(caption);
     const waited = timing ? performance.now() - timing.settled : 0;
     if (timing) timing.fields.translationQueueMs = waited;
-    if (drafted !== undefined) {
+    if (drafted !== undefined && !caption.translationContext) {
       if (timing) timing.fields.modelMs = 0;
       return Promise.resolve(drafted);
     }
     return serviceTranslate(caption.text, serviceToken, signal, false, (modelMs, queueMs) => {
       if (timing) Object.assign(timing.fields, { modelMs, translationQueueMs: waited + queueMs });
-    });
+    }, caption.translationContext);
   },
   (caption, text) => {
     acceptTranslation({ sessionId: caption.sessionId, id: caption.id, revision: caption.revision, text });
@@ -116,7 +116,7 @@ async function pumpDrafts() {
   const unit = units.find((text, index) => {
     const key = draftKey(text);
     if (draftModel.has(key)) return false;
-    if (preview?.speechEnded) return true;
+    if (preview?.speechEnded || preview?.translationReady) return true;
     const row = liveTimes.get(key);
     const tail = index === units.length - 1;
     if (/[.!?]["”’]*$/.test(text)) {

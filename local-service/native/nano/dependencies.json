@@ -1,0 +1,51 @@
+{
+  "repo": "CohereLabs/cohere-transcribe-2.0-nano",
+  "revision": "5c711e69110b7a9759876fe2e1ad4d831ab7bdc8",
+  "weights": {
+    "model.safetensors": "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14",
+    "tokenizer.json": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5",
+    "alignment_tokenizer/tokenizer.json": "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587"
+  },
+  "runtime": {
+    "libopenblas.dll": {
+      "package": "mingw-w64-ucrt-x86_64-openblas-0.3.34-1-any.pkg.tar.zst",
+      "sha256": "d9e14c9440d9aa70b6d09cdf0b8117995d181ced9c3d233ad7b62a907982add5",
+      "dll_sha256": "4b5cbee2aba54a599a031023dcc0d99ebd24988954fe094cf59ed76c004781f6"
+    },
+    "libdnnl.dll": {
+      "package": "mingw-w64-ucrt-x86_64-onednn-3.11.3-2-any.pkg.tar.zst",
+      "sha256": "496ccada00403457f3a68aea252fa18dfb66a135c3ca6f483b5a37c3fcb97b46",
+      "dll_sha256": "122815b0b69c345f32bb498219bf04c9b62541d22d27c96cf8c4464d8824d1b0"
+    },
+    "libgcc_s_seh-1.dll": {
+      "package": "mingw-w64-ucrt-x86_64-libgcc-16.2.0-7-any.pkg.tar.zst",
+      "sha256": "bc0ae31c582e0847964b4c8c4b55bb2404a9b7ddce7ebf0b176b6693b76e0c62",
+      "dll_sha256": "44f6318f96eb2aaf6e90400bb1178ab6d55b01ae2cf24846d6b30d96e87e89dd"
+    },
+    "libgomp-1.dll": {
+      "package": "mingw-w64-ucrt-x86_64-libgomp-16.2.0-7-any.pkg.tar.zst",
+      "sha256": "ca3c10421830f19247c701bec9a2ac8f3d6514685c8c9d1733fd5c89fa2da3ef",
+      "dll_sha256": "3de964e7d130009a9c58f70f01698552e3debc0707f0e19d4d1a7d7bec90052e"
+    },
+    "libgfortran-5.dll": {
+      "package": "mingw-w64-ucrt-x86_64-libgfortran-16.2.0-7-any.pkg.tar.zst",
+      "sha256": "0546991e54fbcb42e2da8183d2929517f4b24f6e2f8c8f29dba4bc38bc91fbac",
+      "dll_sha256": "36083c92d429c4e1c0a71de5cf85ca0857100bda61b17071a80097986e8657b3"
+    },
+    "libquadmath-0.dll": {
+      "package": "mingw-w64-ucrt-x86_64-libquadmath-16.2.0-7-any.pkg.tar.zst",
+      "sha256": "3ad7b841a0579da5462a6f82c773a2fe9ef4b7cfb5ba98474ad9a32365b5a508",
+      "dll_sha256": "a7acad982c59a2de887554190767e6a88a54cf8edb0dbcc2da77c7eb20fe52b5"
+    },
+    "libstdc++-6.dll": {
+      "package": "mingw-w64-ucrt-x86_64-libstdc++-16.2.0-7-any.pkg.tar.zst",
+      "sha256": "4dd4b216b0e92ffa160127dd50620372609e98cb219ff1c5dcb9b3fbfe153253",
+      "dll_sha256": "098e4964e3c8179847f7a1c313d2e8020ca12df3f1d18878a417a8f54d41505a"
+    },
+    "libwinpthread-1.dll": {
+      "package": "mingw-w64-ucrt-x86_64-libwinpthread-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst",
+      "sha256": "521ff237e112e56378d0a29457e88dabdccc1d8d1718d26cd813ab22e25ea875",
+      "dll_sha256": "8aea76a1541fa76faf73b2c44eeb718dacd988d05c5c6970761a5c4ef94b776c"
+    }
+  }
+}

@@ -9,6 +9,22 @@ import time
 from collections import OrderedDict
 
 HOLD_SECONDS = 0.8
+# One further acoustic result can complete a dangling predicate or amount.
+# The confirmed fragment is available for preview translation throughout.
+CONTINUATION_SECONDS = 6.8
+OPEN_END = re.compile(r"\b(?:not|never|cannot|\w+n['’]t|a|an|the|of|to|with|be|should|must|will|would|can|could|"
+                      r"(?:does|should|must) not exceed|less than|more than|at least|at most)\W*$", re.I)
+NUMBER = (r'(?:\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|'
+          r'\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion)')
+UNIT = r'(?:dollars?|euros?|pounds?|cents?|percent|kilograms?|grams?|met(?:er|re)s?|seconds?)'
+NUMBER_END = re.compile(rf'\b{NUMBER}\W*$', re.I)
+AMOUNT_CONTEXT = re.compile(r'\b(?:costs?|pric\w*|sell\w*|buy\w*|pay\w*|paid|budget|profit|worth|less than|more than|at least|at most)\b', re.I)
+# A named measure is still waiting for its value when a window ends mid-phrase.
+MEASURE_SUBJECT = re.compile(r'^(?:(?:um|uh|and|the|our|their|its|your)[\s,]+)*'
+                             r'(?:profit|sales|revenue|selling|retail|production|unit|purchase)\s+'
+                             r'(?:aim|target|goal|price|cost|margin)s?$', re.I)
+AMOUNT_NEXT = re.compile(rf'^\s*(?:[£€$¥]|{UNIT}\b|(?:point\s+)?{NUMBER}(?:[\s-]+{NUMBER})*'
+                         rf'(?:[\s,]+{UNIT}\b|[\s,.!?…]*$))', re.I)
 PREFIXES = {'next', 'so', 'and', 'but', 'however', 'well', 'then', 'for example', 'i think', 'let me', 'because', 'although'}
 STANDALONE = {'yes', 'no', 'okay', 'ok', 'thanks', 'thank you', 'sure', 'right', 'agreed', 'exactly', 'hello', 'goodbye'}
 MONTHS = r'(?:january|february|march|april|may|june|july|august|september|october|november|december)'
@@ -25,11 +41,21 @@ def words(text):
     return re.findall(r"[\w]+(?:['’-][\w]+)*", text.lower())
 
 
+def open_predicate(text):
+    # A self-correction can bridge a window ("should not exceed, hopefully,
+    # should be less than ..."). Keep its predicate with its amount.
+    before_repair = re.sub(r'\b(?:hopefully|actually|rather|sorry|I mean)[\s,.!?…]*$', '', text, flags=re.I)
+    if not re.search(r'[.!?]["”’]*$', text):
+        if re.search(r'\b(?:is|are|was|were|my|your|our|their|its)\s*$', text, re.I) or MEASURE_SUBJECT.fullmatch(text.strip(' ,:;')):
+            return True
+    return bool(OPEN_END.search(before_repair))
+
+
 def weak(text):
     bare = text.lower().strip(' .,!?:;')
-    if re.search(r"\b(?:not|never|\w+n['’]t)\s*$", text, re.I):
+    if open_predicate(text):
         return True
-    return bare in PREFIXES or (len(words(text)) < 3 and bare not in STANDALONE) or bool(re.search(r'\b(?:and|but|because|the|a|an|to|of|with|will|would|can|could|is|are|was|were)\W*$', text, re.I)) or bool(re.search(r'\b(?:Mr|Mrs|Dr|Prof|e\.g|i\.e)\.$', text, re.I))
+    return bare in PREFIXES or (len(words(text)) < 3 and bare not in STANDALONE) or bool(re.search(r'\b(?:and|but|because)\W*$', text, re.I)) or bool(re.search(r'\b(?:Mr|Mrs|Dr|Prof|e\.g|i\.e)\.$', text, re.I))
 
 
 def date_continuation(previous, current):
@@ -97,13 +123,21 @@ def timed_parts(parts, start, end, spans):
         yield left, start + (end - start) * offset / total
 
 
+def unfinished_amount(text):
+    return bool(NUMBER_END.search(text) and AMOUNT_CONTEXT.search(text))
+
+
 def continuation(previous, current):
+    if unfinished_amount(previous) and AMOUNT_NEXT.match(current):
+        return True
     if weak(previous) or date_continuation(previous, current):
         return True
     return not re.search(r'[.!?]["\u201d\u2019]*$', previous) and bool(re.match(r'(?:and|or|but|because|which|that|to|with)\b', current, re.I))
 
 
 def join_fragments(previous, current):
+    if open_predicate(previous) and re.match(r'(?:hopefully|actually|rather|sorry)\b', current, re.I):
+        return previous.rstrip(' .,!?:;') + ', ' + current[0].lower() + current[1:]
     if date_continuation(previous, current) or previous.lower().strip(' .,!?:;') in PREFIXES:
         return previous.rstrip(' .,!?:;') + ', ' + current
     if re.search(r'\b(?:Mr|Mrs|Dr|Prof|e\.g|i\.e)\.$', previous, re.I):
@@ -125,7 +159,7 @@ class SentenceAssembler:
         self.last_end = None
         self.pending = False
         self.preview_revision = 0
-        self.last_preview = ('', 0, 0, False)
+        self.last_preview = ('', 0, 0, False, False)
 
     def _preview_snapshot(self):
         lines = list(self.lines.values())
@@ -137,15 +171,16 @@ class SentenceAssembler:
             else:
                 text = (text + ' ' + line['text']).strip()
             previous = line
-        ended = bool(lines and (lines[-1]['final'] or lines[-1].get('speechEnded')) and not weak(lines[-1]['text']))
-        value = (text, lines[0]['start'] if lines else 0, lines[-1]['end'] if lines else 0, ended)
+        confirmed = bool(lines and lines[-1]['final'])
+        ended = bool(lines and (confirmed or lines[-1].get('speechEnded')) and not weak(lines[-1]['text']))
+        value = (text, lines[0]['start'] if lines else 0, lines[-1]['end'] if lines else 0, ended, confirmed)
         if value != self.last_preview:
             self.preview_revision += 1
             self.last_preview = value
         # Already cut like settled captions, so the live rows do not reflow
         # from one long paragraph into sentences when the final arrives.
         return {'revision': self.preview_revision, 'text': value[0], 'units': display_units(value[0]),
-                'start': value[1], 'end': value[2], 'speechEnded': ended}
+                'start': value[1], 'end': value[2], 'speechEnded': ended, 'translationReady': confirmed}
 
     def _publish_preview(self):
         previous_revision = self.preview_revision
@@ -218,9 +253,11 @@ class SentenceAssembler:
                 return
             group = [first]
             text = first['text']
+            boundary_known = False
             for next_line in ordered[1:]:
                 gap = next_line['start'] - group[-1]['end']
                 if gap > 1.5 or not continuation(text, next_line['text']):
+                    boundary_known = gap > 1.5 or next_line['final']
                     break
                 if not next_line['final']:
                     if self.clock() - group[-1]['_received'] < max(self.hold, 1.8):
@@ -232,6 +269,8 @@ class SentenceAssembler:
             quiet = self.clock() - last['_received']
             date_tail = bool(re.search(r'\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)[.!?]*$', text, re.I))
             wait = max(self.hold, 1.8) if weak(text) or date_tail else self.hold
+            if not boundary_known and (open_predicate(text) or unfinished_amount(text)):
+                wait = max(wait, CONTINUATION_SECONDS)
             if quiet < wait:
                 return
             self._commit(group, text, incomplete=weak(text))

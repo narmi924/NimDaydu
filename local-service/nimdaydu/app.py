@@ -23,10 +23,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import ROOT, load_settings
 from .system import PLATFORM, SETUP_SCRIPT, prefer_performance
-from .refinement import SherpaRefiner, create_engine
+from .refinement import create_engine, create_refiner, selected_refiner
+from .nano import NanoRefiner
 from .media import file_captions
 from .protocol import FrameOrder, Hello, parse_frame
-from .translation import create_translator
+from .translation import PriceContext, create_translator
 from .terms import CaptionTerms, replace_terms
 from .segmentation import SentenceAssembler
 from .outputs import OutputStore
@@ -50,6 +51,7 @@ def allowed_origin(origin: str | None) -> bool:
 
 
 class TranslationRequest(BaseModel):
+    context: str = Field(default='', max_length=600)
     model_config = {'extra': 'forbid'}
     text: str = Field(min_length=1, max_length=4000)
     # Speculative translation of live English: it only runs when the model is
@@ -282,7 +284,8 @@ a{{color:#b9e7c7}}p{{line-height:1.8}}</style><h1>NimDaydu</h1><p>本机语音�
             raise HTTPException(status_code=429, detail='Translation busy') from None
         try:
             started = time.perf_counter()
-            translated = await asyncio.get_running_loop().run_in_executor(translation_executor, offline_translator.translate, body.text)
+            args = (body.text, body.context) if body.context else (body.text,)
+            translated = await asyncio.get_running_loop().run_in_executor(translation_executor, offline_translator.translate, *args)
             return {'text': translated, 'engine': getattr(offline_translator, 'name', None),
                     'modelMs': round((time.perf_counter() - started) * 1000),
                     'queueMs': round((started - submitted) * 1000)}
@@ -356,9 +359,13 @@ a{{color:#b9e7c7}}p{{line-height:1.8}}</style><h1>NimDaydu</h1><p>本机语音�
             source = {'title': title, 'site': 'Local file', 'host': ''}
             stream = None
             missing_translations = 0
-            outputs.begin(key, save, source, 'parakeet')
+            prices = PriceContext()
+            refiner = getattr(engine, 'refiner', None)
+            owned_refiner = refiner is None
             try:
-                refiner = getattr(engine, 'refiner', None) or await native(SherpaRefiner)
+                outputs.begin(key, save, source, getattr(refiner, 'name', None) or selected_refiner())
+                if owned_refiner:
+                    refiner = await native(create_refiner)
                 stream = file_captions(path, refiner)
                 if bilingual:
                     warm_translation()
@@ -370,7 +377,7 @@ a{{color:#b9e7c7}}p{{line-height:1.8}}</style><h1>NimDaydu</h1><p>本机语音�
                     yield json.dumps({'type': 'caption', 'sessionId': key, **caption}, ensure_ascii=False) + '\n'
                     if bilingual:
                         try:
-                            result = await translate(TranslationRequest(text=caption['text']), authorization)
+                            result = await translate(TranslationRequest(text=caption['text'], context=prices.for_caption(caption)), authorization)
                         except HTTPException:
                             missing_translations += 1
                             if missing_translations == 1:
@@ -393,6 +400,8 @@ a{{color:#b9e7c7}}p{{line-height:1.8}}</style><h1>NimDaydu</h1><p>本机语音�
                     with CancelScope(shield=True):
                         if stream:
                             await native(stream.close)
+                        if owned_refiner and isinstance(refiner, NanoRefiner):
+                            await native(refiner.close)
                         await outputs.flush(key)
                 finally:
                     busy = False
@@ -427,10 +436,15 @@ a{{color:#b9e7c7}}p{{line-height:1.8}}</style><h1>NimDaydu</h1><p>本机语音�
                 metrics['backpressureEvents'] += 1
             enqueue({'type': 'backpressure', 'recovering': active})
 
+        prices = PriceContext()
+
         def enqueue(message):
             if message.get('type') == 'caption' and message.get('final'):
                 message = terms.caption(message)
                 outputs.caption(session_id, message)
+                context = prices.for_caption(message)
+                if context:
+                    message = {**message, 'translationContext': context}
             elif message.get('type') == 'state':
                 outputs.status(session_id, message['state'])
             if not outgoing.full():
