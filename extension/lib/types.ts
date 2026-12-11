@@ -7,6 +7,7 @@ export type Caption = {
   id: string; sessionId: string; revision: number; text: string; final: boolean;
   start: number; end: number; inferenceMs?: number;
   translation?: string; translationRevision?: number;
+  translationContext?: string;
   paragraph?: number; incomplete?: boolean; rawText?: string[]; recognizedText?: string;
   /** A clause of a longer sentence; the sentence continues in the next caption. */
   continued?: boolean;
@@ -21,7 +22,7 @@ export type CaptureState = {
   idleStopAt?: number;
 };
 /** Live English, already cut into the rows its settled captions will take (`units`). */
-export type EnglishPreview = { sessionId: string; revision: number; text: string; start: number; end: number; units?: string[]; speechEnded?: boolean };
+export type EnglishPreview = { sessionId: string; revision: number; text: string; start: number; end: number; units?: string[]; speechEnded?: boolean; translationReady?: boolean };
 export type Snapshot = { state: CaptureState; captions: Caption[]; preview?: EnglishPreview };
 /** Floating captions on the page: only while it is fullscreen, always, or never. */
 export type OverlayMode = 'fullscreen' | 'always' | 'off';

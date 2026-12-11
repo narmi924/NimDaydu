@@ -97,6 +97,45 @@ def test_late_revisions_do_not_rewrite_a_committed_sentence():
     assert [c['text'] for c in captions(emitted)] == ['The price is 10 dollars.']
 
 
+def test_live_price_and_negation_survive_separate_acoustic_windows():
+    assembler, now, emitted = setup()
+    assembler.feed(line('a', 'And the production cost should not exceed.', end=1))
+    assert any(e.get('translationReady') and not e['speechEnded'] for e in emitted if e['type'] == 'preview')
+    now[0] = 4
+    assembler.tick()
+    assert not captions(emitted)
+    assembler.feed(line('b', 'Hopefully, should be less than twelve.', start=1.3, end=4))
+    now[0] = 8
+    assembler.feed(line('c', 'fifty euro.', start=4.1, end=5))
+    now[0] = 9
+    assembler.tick()
+    assert [c['text'] for c in captions(emitted)] == [
+        'And the production cost should not exceed, hopefully, should be less than twelve fifty euro.']
+
+
+def test_a_new_turn_releases_a_price_ending_in_a_whole_number():
+    assembler, now, emitted = setup()
+    assembler.feed(line('a', 'The cost is twelve.', end=1))
+    now[0] = 2
+    assembler.feed(line('b', 'Fifty people attended.', start=1.2, end=2))
+    assert captions(emitted)[0]['text'] == 'The cost is twelve.'
+
+
+def test_window_cuts_keep_the_subject_or_question_with_its_continuation():
+    for first, second in [('Our sales target', 'for the quarter is two million.'),
+                          ('We are marketing coffee, is', 'that right?'),
+                          ('At the end of our', 'meeting, please send the slides.')]:
+        assembler, now, emitted = setup()
+        assembler.feed(line('a', first, end=1))
+        now[0] = 3
+        assembler.tick()
+        assert not captions(emitted)
+        assembler.feed(line('b', second, start=1.1, end=3))
+        now[0] = 4
+        assembler.tick()
+        assert ' '.join(c['text'] for c in captions(emitted)) == first + ' ' + second
+
+
 def test_flush_preserves_unfinished_words_without_inventing_a_complete_sentence():
     assembler, _, emitted = setup()
     assembler.feed(line('a', 'We will', final=False))

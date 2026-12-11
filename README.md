@@ -46,6 +46,8 @@ winget install --id OpenJS.NodeJS.LTS -e
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
+New installs use Cohere Nano INT8 for the second pass on Windows x64 with AVX2. macOS, Ubuntu and Windows x64 without AVX2 use Parakeet v3. Setup remembers the installed recognizer. To switch an existing compatible Windows install, add `-Refiner nano-int8` to the setup command above and restart the service. Use `-Refiner parakeet-v3` to switch back.
+
 1. In `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the project's `extension/.output/chrome-mv3` folder. Pin NimDaydu from the extensions menu.
 2. Start the local service. On a regular web page, open the NimDaydu side panel and click **Play English sample**.
 3. In the sample tab, click the NimDaydu toolbar icon, click **Start**, then play the audio. English appears as the sample plays, followed by Chinese.
@@ -64,13 +66,29 @@ By default, each session is saved in `OUTPUTS` as `transcript.txt` and `session.
 
 ![Architecture of the Chrome extension, local models, and transcript files](docs/images/architecture.en.png)
 
-Moonshine streams English as you listen. Parakeet reviews the audio on the CPU, and Hy-MT2 translates stable phrases into Chinese using llama.cpp. Translation uses Vulkan on Windows and Metal on macOS when available, and can also run on the CPU. The extension and local service communicate over `127.0.0.1`.
+Moonshine streams English as you listen. The diagrams follow a meeting with Parakeet reviewing the audio on the CPU. On compatible Windows computers, Nano performs that step and checks Moonshine’s draft against the audio. Hy-MT2 translates stable phrases into Chinese using llama.cpp, with Vulkan on Windows, Metal on macOS, or the CPU. The extension and local service communicate over `127.0.0.1`.
 
 ![Sequence of live English, early Chinese, and finalized bilingual captions](docs/images/sequence.en.png)
 
 ## Why NimDaydu
 
 NimDaydu started with English Discord calls. I wanted to keep up with the original speech, glance at Chinese when I missed something, and find the exact line again after the call. Chrome's built-in live captions transcribe locally, and its Live Translate feature sends captions to Google. Live Subtitle also offers on-device translation for browser audio. NimDaydu puts reviewed English, its Chinese translation, and a searchable transcript on your own computer. [Chrome captions](https://support.google.com/chrome/answer/10538231?hl=en) · [Live Subtitle](https://github.com/xu-0306/live-subtitle)
+
+## Selected experiments
+
+On a Core Ultra 5 125H Windows laptop, the previous Parakeet build and the new Nano build captioned the same 15 min 44 s AMI meeting in Chrome. Caption delays start at the annotated end of a spoken word and use words both builds recognized.
+
+| Comparison | Measure | Before | After |
+|---|---|---:|---:|
+| Parakeet → Nano build | Time to first readable Chinese, median | 4.38 s | 4.00 s |
+| Same meeting | Time to final Chinese, 90th percentile | 7.85 s | 7.01 s |
+| Same meeting | English word error rate | 12.06% | 9.29% |
+| Same meeting | CPU time across the service, translator and Chrome | 1,906 s | 1,376 s |
+| Same meeting | Peak working set of the service and translator | 3.35 GiB | 2.99 GiB |
+| Earlier continuous-audio revision, 3 min of AMI | Time to final Chinese, 90th percentile | 15.29 s | 7.48 s |
+| OPUS-MT → HY-MT1.5-1.8B, 171 WMT24++ passages | Translation quality, COMET-22 (higher is better) | 71.2 | 85.8 |
+
+The translation-quality row is a historical comparison. The current build uses Hy-MT2. Shorter meeting replays showed more variation in final-caption delay and whole-system memory. [Full measurements, methods and tradeoffs](docs/experiments.md)
 
 ## License
 

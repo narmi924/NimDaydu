@@ -35,6 +35,8 @@ NimDaydu 把 Chrome 里播放的英文语音实时转成中英双语字幕。识
 | macOS 15 或更新版本，Apple 芯片 | 运行 `bash setup.sh`。详见 [Mac 安装指南](docs/mac.md)。 | 在访达双击 `Start-NimDaydu.command`，或运行 `bash start.sh`。 |
 | Ubuntu 24.04，x86-64 | 在 Linux 文件系统里的项目目录运行 `bash setup.sh`。 | 运行 `bash start.sh`。 |
 
+支持 AVX2 的 Windows x64 电脑新装时默认用 Cohere Nano INT8 复核。macOS、Ubuntu 及缺少 AVX2 的 Windows x64 电脑默认用 Parakeet v3。重装会保留已经选好的模型。符合条件的旧 Windows 安装可运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Refiner nano-int8` 切换，然后重启服务。将参数改为 `-Refiner parakeet-v3` 即可切回。
+
 1. 打开 `chrome://extensions`，开启**开发者模式**，点**加载未打包的扩展程序**，选择项目里的 `extension/.output/chrome-mv3`。从扩展菜单把 NimDaydu 固定到工具栏。
 2. 启动本机服务，在任意普通网页打开 NimDaydu 侧栏，点**试听英语样本**。
 3. 在样本标签页点击工具栏里的 NimDaydu 图标，点**开始**，再播放音频。先看到实时英文，随后显示中文。
@@ -53,13 +55,29 @@ NimDaydu 把 Chrome 里播放的英文语音实时转成中英双语字幕。识
 
 ![Chrome 扩展、本机模型和字幕文件的架构图](docs/images/architecture.png)
 
-Moonshine 先实时显示英文，Parakeet 在 CPU 上复核原音，Hy-MT2 通过 llama.cpp 把稳定的短句翻译成中文。翻译在 Windows 上优先用 Vulkan，在 Mac 上优先用 Metal，也可以用 CPU。扩展和本机服务通过 `127.0.0.1` 通信。
+Moonshine 先实时显示英文。图中以 Parakeet 在 CPU 上复核原音为例；符合条件的 Windows 电脑由 Nano 完成这一步，结合原音验证 Moonshine 的草稿。Hy-MT2 通过 llama.cpp 把稳定的短句翻译成中文，在 Windows 上优先用 Vulkan，在 Mac 上优先用 Metal，也可以用 CPU。扩展和本机服务通过 `127.0.0.1` 通信。
 
 ![实时英文、浅色早译和双语定稿的时序图](docs/images/sequence.png)
 
 ## 为什么做
 
 起初是为了听 Discord 里的英文通话。我想跟上原话，没听清时瞄一眼中文，结束后还能搜回具体哪一句。Chrome 自带字幕能本机转录，开启实时翻译时会把字幕发给 Google。Live Subtitle 也能在本机翻译浏览器音频。NimDaydu 把经过复核的英文、对应的中文和可搜索的字幕记录放在同一台电脑上。 [Chrome 字幕说明](https://support.google.com/chrome/answer/10538231?hl=zh-Hans) · [Live Subtitle](https://github.com/xu-0306/live-subtitle)
+
+## 实验精选
+
+在一台 Core Ultra 5 125H Windows 笔记本上，用 Chrome 让原 Parakeet 版和新 Nano 版听同一场 15 分 44 秒的 AMI 会议。字幕延迟从人工标注的词尾算起，只比较两版都识别出的词。
+
+| 对照 | 指标 | 改动前 | 改动后 |
+|---|---|---:|---:|
+| Parakeet 版 → Nano 版 | 首次看到中文，中位数 | 4.38 秒 | 4.00 秒 |
+| 同一场会议 | 中文定稿延迟，第 90 百分位 | 7.85 秒 | 7.01 秒 |
+| 同一场会议 | 英文词错误率 | 12.06% | 9.29% |
+| 同一场会议 | 服务、译器和 Chrome 累计 CPU 时间 | 1,906 秒 | 1,376 秒 |
+| 同一场会议 | 服务和译器的峰值内存占用 | 3.35 GiB | 2.99 GiB |
+| 早期连续原音复核改进，3 分钟 AMI 会议片段 | 中文定稿延迟，第 90 百分位 | 15.29 秒 | 7.48 秒 |
+| OPUS-MT → HY-MT1.5-1.8B，171 段 WMT24++ 文本 | 翻译质量，COMET-22（越高越好） | 71.2 | 85.8 |
+
+翻译质量一行记录的是历史模型对照，当前版本使用 Hy-MT2。短会议复测中，中文定稿延迟和整机内存的波动更明显。[完整实验、测量方法与取舍](docs/experiments.md)
 
 ## 许可证
 

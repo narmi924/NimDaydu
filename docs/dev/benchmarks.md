@@ -1,6 +1,6 @@
 # NimDaydu 测试记录
 
-> 开发记录，供维护者参考。安装和使用请看 [README](../../README.md)。文中的“用户”指开发时的测试者。
+> 这里保留早期版本的逐项测试。跨版本对照、Windows 原生 Nano 和完整会议测量见[实验记录](../experiments.md)。安装和使用请看 [README](../../README.md)。
 
 日期：2026-10-07。机器：Windows 11、Core Ultra 5 125H、32 GB RAM；CPU 推理，未使用 Arc/NPU。浏览器：隔离配置的 Chrome for Testing 154.0.8037.57。测试音频为 Windows System.Speech 英语合成，实际语音文件约 20.595 秒，包含产品名、Discord、日期、Java、GitHub。
 

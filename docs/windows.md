@@ -74,7 +74,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-DesktopLau
 
 1. 在侧栏点 **结束**，双击桌面的 **NimDaydu 关闭.exe**。
 2. 获取新版代码：用 Git 的话运行 `git pull`；用压缩包的话，下载新的 ZIP，覆盖到原来的文件夹。
-3. 重新运行安装脚本：`powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1`。已下载的模型会保留，不会重新下载。
+3. 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1` 保留已有复核器。支持 AVX2 的 x64 电脑如要从旧版 Parakeet 切换到新装默认的 Nano，在命令末尾加 `-Refiner nano-int8`。需要切回时使用 `-Refiner parakeet-v3`。
 4. 在 `chrome://extensions` 里点 NimDaydu 的 **重新加载**，然后双击桌面的 **NimDaydu 启动.exe**。
 
 设置和已保存的字幕都会保留。

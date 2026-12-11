@@ -6,6 +6,7 @@ import re
 import socket
 import subprocess
 import time
+from collections import deque
 
 import httpx
 
@@ -13,6 +14,88 @@ from .config import ROOT
 from .system import IS_WINDOWS
 
 log = logging.getLogger('nimdaydu')
+
+# A spoken price can denote either a decimal or a larger whole amount.
+# Keep the actual earlier prices available to the translator for that case.
+PRICE = re.compile(r'[$£€¥]|\b(?:price|prices|costs?|dollars?|euros?|pounds?|cents?|yuan|yen)\b', re.I)
+ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split()
+TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split()
+PRICE_PAIR = re.compile(
+    rf'\b(?P<whole>\d{{1,2}}|{"|".join(ONES[1:])}),?\s+'
+    rf'(?P<fraction>\d{{2}}|{"|".join(ONES[10:])}|(?:{"|".join(TENS)})(?:[ -](?:{"|".join(ONES[1:10])}))?)'
+    r'\s+(?:euros?|dollars?|pounds?)\b', re.I)
+UNIT_PRICE = re.compile(r'\b(?:prices?|costs?|per unit|each)\b', re.I)
+QUOTED_AMOUNT = re.compile(r'[$£€¥]\s*\d|\b(?:\d[\d.,]*|' + '|'.join(ONES + TENS) +
+                           r'|hundred|thousand|million|billion)\s+(?:dollars?|euros?|pounds?|cents?|yuan|yen)\b', re.I)
+SALE_PRICE = re.compile(r'\b(?:selling|retail|sale|list|unit) price\b', re.I)
+COST_CEILING = re.compile(r'\b(?:(?:production|manufacturing|unit) costs?\b|^costs?\b)'
+                          r'.*?\b(?:below|under|less than|at most|not exceed)\b', re.I)
+CURRENCY = {'euro': '€', 'dollar': '$', 'pound': '£'}
+FIGURE = r'(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?'
+
+
+def price_readings(text):
+    matches = list(PRICE_PAIR.finditer(text.lower()))
+    if len(matches) != 1:
+        return None
+    match = matches[0]
+    # Longer number constructions can have different readings.
+    if re.search(r'\b(?:hundred|thousand|' + '|'.join(TENS) + r')[ -]+(?:and\s+)?$', text[:match.start()], re.I):
+        return None
+    whole, fraction = match.group('whole', 'fraction')
+    units = int(whole) if whole.isdigit() else ONES.index(whole)
+    parts = fraction.replace('-', ' ').split()
+    if fraction.isdigit():
+        cents = int(fraction)
+    elif parts[0] in ONES:
+        cents = ONES.index(parts[0])
+    else:
+        cents = (TENS.index(parts[0]) + 2) * 10 + (ONES.index(parts[1]) if len(parts) == 2 else 0)
+    return match.group(), f'{units}.{cents:02}', str(units * 100 + cents)
+
+
+def normalize_unit_cost(source, context):
+    readings = price_readings(source)
+    if not readings or not COST_CEILING.search(source) or not SALE_PRICE.search(context):
+        return source
+    if re.search(r'\b(?:thousand|million|billion)\b|\d\s*[kmb]\b', context, re.I):
+        return source
+    spoken, decimal, whole = readings
+    currency = spoken.split()[-1].rstrip('s')
+    mark = re.escape(CURRENCY[currency])
+    quotes = re.findall(rf'{mark}\s*({FIGURE})(?![\d.,]\d)|(?<![\w.,])({FIGURE})\s+{currency}s?\b', context, re.I)
+    prices = {float((a or b).replace(',', '')) for a, b in quotes}
+    if len(prices) != 1:
+        return source
+    # A per-unit cost ceiling near the selling price is useful evidence only
+    # when the other reading would cost an order of magnitude more than retail.
+    retail, small, large = prices.pop(), float(decimal), float(whole)
+    if retail > 0 and retail * .1 <= small <= retail and large >= 10 * retail:
+        return re.sub(re.escape(spoken), decimal + ' ' + currency + 's', source, count=1, flags=re.I)
+    return source
+
+
+class PriceContext:
+    def __init__(self):
+        self.recent = deque(maxlen=8)
+
+    def for_caption(self, caption):
+        text = caption['text']
+        context = ''
+        if PRICE.search(text):
+            if price_readings(text):
+                nearby = [line for end, line in self.recent if 0 <= caption['start'] - end <= 60 and QUOTED_AMOUNT.search(line)]
+                unit_prices = [line for line in nearby if UNIT_PRICE.search(line)]
+                prices = ' '.join(unit_prices or nearby)[-600:]
+                # The browser can reuse its preview unless the translation input changes.
+                if normalize_unit_cost(text, prices) != text:
+                    context = prices
+            if self.recent and QUOTED_AMOUNT.search(text):
+                end, previous = self.recent[-1]
+                if 0 <= caption['start'] - end <= 1.5 and UNIT_PRICE.search(previous) and not QUOTED_AMOUNT.search(previous):
+                    text = previous.rstrip('…. ') + ' ' + text
+            self.recent.append((caption['end'], text))
+        return context
 
 
 def load_glossary():
@@ -129,12 +212,14 @@ class LlamaTranslator:
             time.sleep(.25)
         raise RuntimeError('llama-server did not become ready')
 
-    def translate(self, text: str) -> str:
+    def translate(self, text: str, context: str = '') -> str:
         if self.process is None or self.process.poll() is not None:
             log.warning('Local translation server stopped; restarting')
             self._stop()
             self._start()
         source = normalize_terms(self.terms, text.strip())
+        if context:
+            source = normalize_unit_cost(source, context)
         response = self.client.post(f'http://127.0.0.1:{self.port}/v1/chat/completions', json={
             'messages': [{'role': 'user', 'content': self.PROMPT.format(text=source)}],
             'max_tokens': min(1024, max(64, len(source) * 2)),

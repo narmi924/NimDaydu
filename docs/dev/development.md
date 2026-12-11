@@ -16,7 +16,7 @@ extension/              Chrome 扩展（WXT + React）
   entrypoints/library/             历史记录、文件转录与独立字幕窗
 local-service/          本机服务（FastAPI）
   nimdaydu/engine.py               Moonshine 实时草稿（自定义刷新节奏、积压时跳过刷新）
-  nimdaydu/refinement.py           连续原音 Parakeet 复核、相邻上下文与词时间
+  nimdaydu/refinement.py           连续原音复核、相邻上下文与词时间（Nano 或 Parakeet）
   nimdaydu/segmentation.py         成句、按标点和从句边界分行，保留完整词组
   nimdaydu/media.py                通过 FFmpeg 流式读取选中的录音或视频
   nimdaydu/terms.py                三种纠词范围与撤销
@@ -29,7 +29,7 @@ setup.sh / start.sh / stop.sh      macOS（Apple 芯片）、Linux x86-64
 ## 数据流
 
 1. 侧栏“开始”经 background 取得标签页或所选桌面音源。offscreen 与播放共用同一音频时钟，将低通滤波后的 16 kHz 单声道 PCM 发送到 `ws://127.0.0.1:8765/audio`。
-2. Moonshine 返回草稿文本和时间，关闭历史音频返回。Parakeet 从独立的有限内存窗口读取连续原音，使用声学词时间定稿，`SentenceAssembler` 成句并切成字幕单元（`continued` 表示句子在下一条继续）。
+2. Moonshine 返回草稿文本和时间，关闭历史音频返回。复核器从独立的有限内存窗口读取连续原音，使用声学词时间定稿，`SentenceAssembler` 成句并切成字幕单元（`continued` 表示句子在下一条继续）。
 3. offscreen 在本机 Hy-MT2 空闲时先翻已说完的行或稳定的从句。定稿与早译的英文匹配时复用中文，其余定稿优先排队翻译。侧栏隐藏或关闭也不受影响。
 4. offscreen 通过 runtime 消息更新侧栏，通过 `runtime.connect('nimdaydu-overlay')` 端口推送给悬浮字幕；悬浮字幕连接期间也算作打开的视图。
 5. 侧栏和悬浮字幕都关闭约 10 秒后停止采集。
@@ -66,20 +66,20 @@ v0.6 的翻译与复核模型比较（COMET-22、EdAcc WER、AMI 会议重放）
 
 独立文本翻译工具位于相邻的 `OfflineTranslator` 文件夹，双击 `OfflineTranslator.exe` 启动。它只复用 GGUF 模型文件和 llama.cpp 程序，不依赖 NimDaydu 服务，也不加载 Moonshine 或 Parakeet。关闭翻译窗口时同时退出它启动的翻译进程并释放内存，不驻留后台。
 
-三个平台使用同一组模型。Windows 提供 Vulkan，macOS 提供 Metal，Ubuntu x86-64 使用 Linux 发行包：
+三个平台共用实时英文和中文翻译模型。Windows 提供 Vulkan，macOS 提供 Metal，Ubuntu x86-64 使用 Linux 发行包。
 
-- **复核**：Parakeet TDT v3 INT8。在 EdAcc 150 段非母语对话上，v2 13.9% / v3 14.2%（噪声内），Cohere Transcribe INT8 31.1%。公开榜单更准的 Qwen3-ASR-1.7B 在 macOS 需要 MLX 运行时，未在真机验证前不采用。
+- **复核**。支持 AVX2 的 Windows x64 新装默认使用 Cohere Transcribe 2 Nano INT8，macOS、Ubuntu 和不支持该指令集的 Windows 默认使用 Parakeet TDT v3。不同平台和已有安装的选择由 `download_refiner.py` 处理。[模型对照和实测条件](../experiments.md)
 - **翻译**：Hy-MT2-1.8B Q4_K_M，开启双语后在独立线程加载，纯转录无需加载。每句单独翻译；小模型仍可能误译网络俚语。v0.6 的质量与速度分数只适用于当时的模型，不代表 Hy-MT2 的实测效果。
 
 ## macOS 版本的验证范围
 
 在 Windows 上完成的检查：
 
-- `uv.lock` 中所有原生依赖都有 macOS arm64 wheel（moonshine-voice 需要 macOS 15+）。
+- macOS 15 arm64、Python 3.12 的 36 个运行依赖在 `uv.lock` 中都有兼容 wheel。该平台依赖树不含 Windows Nano 使用的分词器和解压库。
 - llama.cpp `b11701` macOS 包的解压（含 dylib 符号链接）由 `download_llm.py` 的同一段代码完成。
 - `llama-server` 的 Mach-O 加载路径为 `@rpath` → `@loader_path`，最低系统版本 13.3，带有内嵌签名。
 
-尚未在 Mac 真机上运行：`setup.sh`、`start.sh`、`stop.sh`、Metal 推理速度和内存占用。首次在 Mac 上安装时，请收集 `.nimdaydu/service.err.log` 与 `.nimdaydu/translator.log`。
+本次 Nano 更新未在 Mac 真机重跑启动、采音或 Metal 推理。Ubuntu x86-64 在 WSL2 中实际启动了 Parakeet 混合模式，随附录音的 6 条英文均由 Hy-MT2 译成了中文。
 
 ## 发布注意
 

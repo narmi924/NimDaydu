@@ -324,7 +324,7 @@ def test_file_keeps_recognizing_and_saves_english_if_translation_is_unavailable(
             yield {'id': str(i), 'revision': 1, 'start': i, 'end': i + 1, 'text': text, 'final': True}
     def unavailable():
         raise RuntimeError('Model missing')
-    monkeypatch.setattr(module, 'SherpaRefiner', object)
+    monkeypatch.setattr(module, 'create_refiner', object)
     monkeypatch.setattr(module, 'file_captions', captions)
     with TestClient(create_app(FakeEngine, tmp_path, unavailable), base_url='http://127.0.0.1') as client:
         headers = {'Origin': 'chrome-extension://' + json.loads((ROOT / 'extension/identity.json').read_text())['extensionId']}

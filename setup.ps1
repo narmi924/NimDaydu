@@ -1,4 +1,7 @@
-param([ValidateSet('small', 'medium', 'hybrid')][string]$Model = 'hybrid')
+param(
+    [ValidateSet('small', 'medium', 'hybrid')][string]$Model = 'hybrid',
+    [ValidateSet('parakeet-v3', 'parakeet-v2', 'nano-int8')][string]$Refiner
+)
 $ErrorActionPreference = 'Stop'
 $projectDir = $PSScriptRoot
 $env:PYTHONUTF8 = '1'
@@ -12,8 +15,10 @@ try {
     & '.\.venv\Scripts\python.exe' download_models.py --models $draftModel
     if ($LASTEXITCODE -ne 0) { throw 'Model download failed. Re-run setup.ps1 to resume verified downloads.' }
     if ($Model -eq 'hybrid') {
-        & '.\.venv\Scripts\python.exe' download_refiner.py
-        if ($LASTEXITCODE -ne 0) { throw 'Parakeet model download failed.' }
+        $refinerArgs = @()
+        if ($Refiner) { $refinerArgs = @('--refiner', $Refiner) }
+        & '.\.venv\Scripts\python.exe' download_refiner.py @refinerArgs
+        if ($LASTEXITCODE -ne 0) { throw 'Acoustic refiner installation failed.' }
     }
     & '.\.venv\Scripts\python.exe' download_llm.py
     if ($LASTEXITCODE -ne 0) { throw 'Local translation model download failed. Re-run setup.ps1 to resume.' }
