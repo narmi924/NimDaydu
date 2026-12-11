@@ -1,122 +1,93 @@
-"""NimDaydu architecture for the README. Run with `fig build gen.py --look readme`."""
+"""Export both editable draw.io pages with `fig build gen.py`."""
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
-from paperfig import Figure, Theme, glyph, logo, si, tint
+from paperfig.export import render, run_drawio
 
-HERE = Path(__file__).parent
-ROOT = HERE.parents[3]
+HERE = Path(__file__).resolve().parent
+IMAGES = HERE.parents[2] / "images"
+SVG = "http://www.w3.org/2000/svg"
+ET.register_namespace("", SVG)
+ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
-# Colours from the extension itself (brief.md): the icon's charcoal, the "capturing" green and the amber of
-# timestamps, deepened for lines and borders on a light page.
-CHAR = "#191A1D"
-GREEN = "#3F7A60"      # sound and English
-AMBER = "#8A6A2E"      # translation and Chinese
-th = Theme.board(accent=GREEN, font="Inter").with_(scale=1.1, line="#5A626B", back=AMBER)
-f = Figure("architecture", th)
-ICON = "#3A444D"
+# One illustrative sentence, first on a Nano installation, then on a Parakeet one.
+# Times are presentation cues in seconds. The path geometry comes from draw.io.
+ROUND = 8
+SHARED = [
+    ("capture-pcm", 0.1, 1.0),
+    ("buffered-audio", 0.85, 2.15),
+    ("live-english", 1.1, 2.0),
+    ("review-to-phrases", 3.9, 4.45),
+    ("reviewed-english", 4.45, 4.8),
+    ("save-english", 4.53, 5.2),
+    ("queue-english", 4.75, 5.2),
+    ("translate", 5.2, 5.6),
+    ("translate", 5.85, 6.15),
+    ("show-chinese", 6.15, 6.4),
+    ("save-chinese", 6.35, 7.3),
+]
+BRANCHES = {
+    "nano": [("nano-hint", 1.1, 2.0), ("nano-audio", 2.15, 2.45), ("nano-result", 3.25, 3.9)],
+    "parakeet": [("parakeet-audio", 2.15, 2.45), ("parakeet-result", 3.5, 3.9)],
+}
+
+STYLE = """
+.motion { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  .motion { display: inline }
+  .active-marker { animation: selected 16s step-end infinite }
+  .branch-line { animation: route 16s step-end infinite }
+  .parakeet { animation-delay: -8s }
+  [data-cell-id="example-english"] { animation: english 8s step-end infinite }
+  [data-cell-id="example-chinese"] { animation: chinese 8s step-end infinite }
+}
+@keyframes selected { 0%, 100% {opacity:1} 50% {opacity:0} }
+@keyframes route { 0%, 100% {opacity:1} 50% {opacity:.24} }
+@keyframes english { 0%, 100% {opacity:0} 25% {opacity:1} }
+@keyframes chinese { 0%, 100% {opacity:0} 80% {opacity:1} }
+"""
 
 
-def line_icon(body):
-    return glyph(body, ICON)
+def element(parent, tag, **attrs):
+    return ET.SubElement(parent, f"{{{SVG}}}{tag}", attrs)
 
 
-SPEAKER = line_icon('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5"/>'
-                    '<path d="M19 7a7 7 0 0 1 0 10"/>')
-WAVE = line_icon('<path d="M3 12h1.5M7 8v8M11 4v16M15 8v8M19 10.5v3"/>')
-LINES = line_icon('<path d="M4 6h16M4 11h10M4 16h16M4 21h7"/>')
-FOLDER = line_icon('<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15'
-                   'A1.5 1.5 0 0 1 3 17.5z"/>')
-PANEL = line_icon('<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M14.5 5v14M17 9h2M17 12h2"/>')
+def animate(page, english):
+    root = ET.parse(page).getroot()
+    cells = {g.get("data-cell-id"): g for g in root.iter() if "data-cell-id" in g.attrib}
+    element(root, "style").text = STYLE
 
-# ---------------------------------------------------------------- grid
-TOP = 76                     # top of the two groups
-Y_LIVE = 158                 # corridor: live English skips the second pass
-Y_MAIN = 210                 # sound → 采音页 → Moonshine → Parakeet → 成句
-Y_BACK = 272                 # English lines come back; the same row fans out to the two caption views
-Y_TR = 330                   # translation
-Y_SAVE = 390                 # saving
-BOTTOM = 436
+    def pulse(edge, start, end, period, reverse=False):
+        path = cells[edge].find(f".//{{{SVG}}}path")
+        dot = element(cells[edge], "circle", r="4.5", fill=path.get("stroke"), stroke="white",
+                      **{"class": "motion", "stroke-width": "1.2", "visibility": "hidden"})
+        timing = dict(dur=f"{period}s", keyTimes=f"0;{start/period};{end/period};1", repeatCount="indefinite")
+        element(dot, "animateMotion", path=path.get("d"), calcMode="linear",
+                keyPoints="1;1;0;0" if reverse else "0;0;1;1", **timing)
+        element(dot, "animate", attributeName="visibility", values="hidden;visible;hidden;hidden",
+                calcMode="discrete", **timing)
 
-CH_X, CH_W = 36, 444         # Chrome group
-SV_X, SV_W = 556, 636        # local service group
-LEFT_X, LEFT_W = 52, 228     # the web page frame and the side panel
-HUB_X, HUB_W = 318, 146      # 采音页
-HUB_R = HUB_X + HUB_W
-TRUNK = 299                  # captions fan out here
-INNER = 138                  # first row under a group's title and note
-SIDE = 362                   # the side panel, under the web page
-GAP = (CH_X + CH_W + SV_X) / 2   # labels for the lines that cross from Chrome to the service
-COL = [SV_X + 16 + k * (180 + 32) for k in range(3)]   # Moonshine, Parakeet, 成句 / OUTPUTS
-CW, CH = 180, 52
-MID = [x + CW / 2 for x in COL]
+    for edge, start, end in SHARED:
+        pulse(edge, start, end, ROUND, reverse=edge == "translate" and start > 5.6)
+    for index, (branch, events) in enumerate(BRANCHES.items()):
+        rect = cells[f"{branch}-card"].find(f".//{{{SVG}}}rect")
+        # Put the active indicator inside the card so a reader can follow a single installation.
+        x = float(rect.get("x")) + float(rect.get("width")) - 67
+        y = float(rect.get("y")) + 8
+        badge = element(cells[f"{branch}-card"], "g", **{"class": f"motion active-marker {branch}"})
+        element(badge, "rect", x=str(x), y=str(y), width="58", height="20", rx="10", fill="#32674F")
+        element(badge, "text", x=str(x+29), y=str(y+14), fill="white",
+                **{"font-family":"Arial, Microsoft YaHei, sans-serif", "font-size":"12",
+                   "font-weight":"bold", "text-anchor":"middle"}).text = "Active" if english else "本轮启用"
+        for edge, start, end in events:
+            cells[edge].set("class", f"branch-line {branch}")
+            pulse(edge, start + ROUND * index, end + ROUND * index, ROUND * 2)
+    ET.ElementTree(root).write(page, encoding="utf-8", xml_declaration=True)
 
-# ---------------------------------------------------------------- frames
-f.group(16, 16, SV_X + SV_W, BOTTOM, "你的电脑", note="Windows 或 Mac · 识别和翻译都在本机",
-        tone="clear")
-f.group(CH_X, TOP, CH_W, BOTTOM - TOP, "Chrome", note="NimDaydu 扩展",
-        logos=(si("googlechrome"), logo(ROOT / "extension/public/icon.svg")))
-f.group(SV_X, TOP, SV_W, BOTTOM - TOP, "本机服务", note="FastAPI · 127.0.0.1:8765", logos=(si("fastapi"),))
 
-# legend, on the title row of the outer frame
-lx = SV_X + SV_W - 286
-for k, (colour, text) in enumerate([(GREEN, "声音和英文"), (AMBER, "翻译和中文")]):
-    x = lx + k * 146
-    f.line([(x, 32), (x + 30, 32)], color=colour, end=False, flow=None, check=False)
-    f.text(x + 38, 22, 100, 20, f.sub(text))
-
-# ---------------------------------------------------------------- Chrome
-f.group(LEFT_X, INNER, LEFT_W, Y_BACK + 30 + 26 - INNER, "会议 / 视频网页", note="Meet · YouTube · Discord")
-f.card(LEFT_X + 16, Y_MAIN - 18, LEFT_W - 32, 36, "标签页声音", icon=SPEAKER, isize=18)
-
-# the caption overlay, drawn as it looks: a dark box with real lines from a public meeting recording
-OV_X, OV_Y, OV_W, OV_H = LEFT_X + 16, Y_BACK - 32, LEFT_W - 32, 64
-f.box(OV_X, OV_Y, OV_W, OV_H, fill="#2A2D31", stroke="#2A2D31", r=6)
-f.text(OV_X + 10, OV_Y + 6, OV_W - 16, 52,
-       f.t("我推测应该是这样。", size=13, weight=400, color="#FFFFFF") + "<br>"
-       + f.sub("I presume so.", size=11.5, color="#C9CDD3") + "<br>"
-       + f.sub("You've got market range…", size=11.5, color="#8E959E"))
-f.text(LEFT_X + 16, OV_Y + OV_H + 4, OV_W, 18, f.sub("悬浮字幕", size=12), align="center")
-
-f.card(LEFT_X, SIDE - 23, LEFT_W, 46, "侧栏", "中英对照 · 回看 · 导出", icon=PANEL, isize=20)
-
-# 采音页: every line of the figure meets here, one row per job
-f.box(HUB_X, INNER, HUB_W, Y_SAVE + 24 - INNER, fill="#FFFFFF", stroke=CHAR, width=1.6, role="card")
-f.text(HUB_X + 12, INNER + 6, HUB_W - 20, 36, f.t("采音页", color=CHAR, weight=700) + "<br>" + f.sub("offscreen 文档"))
-for y, text in [(Y_MAIN, "取声音 · 每 80 ms"), (Y_BACK, "分发字幕"), (Y_TR, "翻译队列 · 早译"), (Y_SAVE, "补存中文")]:
-    f.text(HUB_X + 12, y - 10, HUB_W - 20, 20, f.sub(text, color=th.ink))
-
-# ---------------------------------------------------------------- local service
-rec = dict(tone="brand", brand=GREEN, isize=22)
-f.card(COL[0], Y_MAIN - CH / 2, CW, CH, "Moonshine Small", "实时英文 · 每 0.5 s", icon=WAVE, **rec)
-f.card(COL[1], Y_MAIN - CH / 2, CW, CH, "Parakeet TDT", "整句复核定稿", icon=si("nvidia"), **rec)
-f.card(COL[2], Y_MAIN - CH / 2, CW, CH, "成句 · 切短句", "≤16 词一行 · 等 0.4 s", icon=LINES, **rec)
-f.card(COL[0], Y_TR - 24, 240, 48, "HY-MT1.5-1.8B", "llama.cpp · Vulkan / Metal", icon=si("tencenthy"),
-       tone="brand", brand=AMBER)
-f.text(COL[0] + 256, Y_TR - 10, 200, 20, f.sub("启动失败时改用 OPUS-MT", color=th.ink_faint))
-f.card(COL[2], Y_SAVE - 24, CW, 48, "OUTPUTS", "按日期保存文字", icon=FOLDER)
-
-# ---------------------------------------------------------------- lines
-# sound, straight along the main line
-f.line([(LEFT_X + LEFT_W - 16, Y_MAIN), (HUB_X, Y_MAIN)], color=GREEN)
-f.line([(HUB_R, Y_MAIN), (COL[0], Y_MAIN)], color=GREEN)
-f.label(GAP - 22, Y_MAIN, 44, "PCM")
-f.line([(COL[0] + CW, Y_MAIN), (COL[1], Y_MAIN)], color=GREEN)
-f.line([(COL[1] + CW, Y_MAIN), (COL[2], Y_MAIN)], color=GREEN)
-# live English goes round the second pass
-f.line([(MID[0], Y_MAIN - CH / 2), (MID[0], Y_LIVE), (MID[2], Y_LIVE), (MID[2], Y_MAIN - CH / 2)], color=GREEN)
-f.label(MID[1] - 34, Y_LIVE, 68, "实时英文", bg=th.group_fill)
-# finished lines leave 成句 on one trunk: back to Chrome, and down to OUTPUTS
-f.line([(MID[2], Y_MAIN + CH / 2), (MID[2], Y_BACK), (HUB_R, Y_BACK)], color=GREEN)
-f.line([(MID[2], Y_MAIN + CH / 2), (MID[2], Y_SAVE - 24)], color=GREEN)
-f.label(GAP - 22, Y_BACK, 44, "英文")
-# captions fan out to the overlay and the side panel
-f.line([(HUB_X, Y_BACK), (TRUNK, Y_BACK), (OV_X + OV_W, Y_BACK)], color=CHAR)
-f.line([(HUB_X, Y_BACK), (TRUNK, Y_BACK), (TRUNK, SIDE), (LEFT_X + LEFT_W, SIDE)], color=CHAR)
-# translation: English out, Chinese back
-f.line([(HUB_R, Y_TR), (COL[0], Y_TR)], color=AMBER, start=True)
-f.label(GAP - 22, Y_TR, 44, "翻译")
-# Chinese is saved next to the English
-f.line([(HUB_R, Y_SAVE), (COL[2], Y_SAVE)], color=AMBER)
-f.label(GAP - 22, Y_SAVE, 44, "中文")
-
-f.export(HERE / "architecture", formats=("png", "svg"), motion=False)
+for index, name in enumerate(("architecture", "architecture.en")):
+    svg = IMAGES / f"{name}.svg"
+    run_drawio(["--export", "--format", "svg", "--theme", "light", "--border", "14", "--embed-svg-images",
+                "--page-index", str(index + 1), "--output", str(svg), str(HERE / "architecture.drawio")])
+    render(svg, png=svg.with_suffix(".png"))
+    animate(svg, english=bool(index))

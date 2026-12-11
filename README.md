@@ -64,9 +64,12 @@ By default, each session is saved in `OUTPUTS` as `transcript.txt` and `session.
 
 ## How it works
 
-![Architecture of the Chrome extension, local models, and transcript files](docs/images/architecture.en.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/architecture.en.png">
+  <img src="docs/images/architecture.en.svg" alt="Moonshine sends live English to Chrome while one selected model, Nano INT8 or Parakeet v3, reviews the audio.">
+</picture>
 
-Moonshine streams English as you listen. The diagrams follow a meeting with Parakeet reviewing the audio on the CPU. On compatible Windows computers, Nano performs that step and checks Moonshine’s draft against the audio. Hy-MT2 translates stable phrases into Chinese using llama.cpp, with Vulkan on Windows, Metal on macOS, or the CPU. The extension and local service communicate over `127.0.0.1`.
+The animation follows the same sentence on two installations. In both, Moonshine sends English to the captions as you listen. Nano checks Moonshine’s draft against the audio. Parakeet listens to the audio independently. Each session uses one refiner. Hy-MT2 translates stable phrases into Chinese through llama.cpp, using Vulkan on Windows, Metal on macOS, or the CPU.
 
 ![Sequence of live English, early Chinese, and finalized bilingual captions](docs/images/sequence.en.png)
 

@@ -53,9 +53,12 @@ NimDaydu 把 Chrome 里播放的英文语音实时转成中英双语字幕。识
 
 ## 工作原理
 
-![Chrome 扩展、本机模型和字幕文件的架构图](docs/images/architecture.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/architecture.png">
+  <img src="docs/images/architecture.svg" alt="Moonshine 先把实时英文送回 Chrome，同时由选中的 Nano INT8 或 Parakeet v3 复核原音。">
+</picture>
 
-Moonshine 先实时显示英文。图中以 Parakeet 在 CPU 上复核原音为例；符合条件的 Windows 电脑由 Nano 完成这一步，结合原音验证 Moonshine 的草稿。Hy-MT2 通过 llama.cpp 把稳定的短句翻译成中文，在 Windows 上优先用 Vulkan，在 Mac 上优先用 Metal，也可以用 CPU。扩展和本机服务通过 `127.0.0.1` 通信。
+动画演示同一句话在两种安装配置下的走向。两种配置都由 Moonshine 边听边出英文，每场只用一个模型复核。Nano 对照原音核验 Moonshine 的草稿，Parakeet 则独立识别同一段原音。稳定的短句交给 Hy-MT2 通过 llama.cpp 翻成中文，在 Windows 上优先用 Vulkan，在 macOS 上优先用 Metal，也可以用 CPU。
 
 ![实时英文、浅色早译和双语定稿的时序图](docs/images/sequence.png)
 

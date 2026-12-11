@@ -13,7 +13,7 @@
   - 字体：Inter，中文跟系统。
   - 版式：
     - 参与者顺序是 会议网页 | 侧栏·悬浮字幕 | 采音页 | HY-MT | 识别。前三个在 Chrome，后两个在本机服务。
-    - 发给显示端的消息都很短；识别在最右边，Parakeet 复核的激活条和说明不会被翻译的消息穿过。
+    - 识别在最右边。静态时序图用「所选模型」表示本场复核器；两种模型的输入差异在架构图中展开。
     - 右侧两个括号标出首版中文和定稿中文出现的先后。
   - 和以前的图有什么不同：这是这个用户的第一张时序图。版式是生命线加按时间排的消息，颜色沿用同一项目的架构图。
 - **元素出处**：
@@ -25,7 +25,7 @@
   | 最下面一行英文 | `extension/lib/CaptionReader.tsx` `LiveRows`；`extension/lib/overlay.ts` `overlayRows` |
   | 一行说完、模型空闲时先翻 | `offscreen/main.ts` `pumpDrafts`（最后一行以 .!? 结尾才算说完；`draft: true`）；`app.py` 忙时对 draft 返回 429 |
   | 浅色中文 | `CaptionReader.tsx` `.chinese.draft`；`overlay.content.ts` `.zh.draft` |
-  | Parakeet 复核原音 | `refinement.py` `RefinedEngine`；`segmentation.py` `SentenceAssembler`（`hold`）；`types.ts` `sentenceHold: 0.4` |
+  | 所选模型复核原音 | `refinement.py` 的 `create_refiner`、`RefinedEngine`；`segmentation.py` 的 `SentenceAssembler` |
   | 英文没变：沿用早译；变了：重新翻译 | `offscreen/main.ts` 翻译队列先查 `draftModel`（键为 `draftKey`） |
 
 - **用户对这张图说过的话**：2026-10-28：「README中需要用figure skill来画一个架构图和时序图」
