@@ -10,8 +10,11 @@ from nimdaydu.refinement import AudioWindow, RefinedEngine
 def test_saved_refiner_survives_upgrades_and_a_shared_windows_linux_checkout(tmp_path, monkeypatch):
     choice = tmp_path / 'refiner.json'
     monkeypatch.setattr(refinement, 'REFINER_CHOICE', choice)
-    assert refinement.selected_refiner() == 'parakeet-v3'  # existing weights before setup
     assert refinement.selected_refiner(default='nano-int8') == 'nano-int8'
+    installed = tmp_path / refinement.REFINERS['parakeet-v3'][0]
+    installed.mkdir()
+    (installed / 'tokens.txt').touch()
+    assert refinement.selected_refiner(default='nano-int8') == 'parakeet-v3'
     choice.write_text('{"refiner": "parakeet-v2"}')
     assert refinement.selected_refiner(default='nano-int8') == 'parakeet-v2'
     choice.write_text('{"refiner": "nano-int8"}')

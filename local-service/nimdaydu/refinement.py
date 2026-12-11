@@ -25,12 +25,14 @@ FINISH_TIMEOUT = 5.0
 
 
 def selected_refiner(default='parakeet-v3'):
-    # Installs from before v0.6 have Parakeet v3 and no choice file.
     if REFINER_CHOICE.exists():
         name = json.loads(REFINER_CHOICE.read_text(encoding='utf-8-sig'))['refiner']
         if name == 'nano-int8' and not supports_nano():
             return 'parakeet-v3'
         return name
+    # Before v0.6, setup installed Parakeet v3 without recording a choice.
+    if (REFINER_CHOICE.parent / REFINERS['parakeet-v3'][0] / 'tokens.txt').is_file():
+        return 'parakeet-v3'
     return default
 
 
