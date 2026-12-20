@@ -57,8 +57,8 @@ const captionTimes = new WeakMap<Caption, {
 function updateLiveTimes() {
   const next = new Map<string, LiveTiming>();
   const now = performance.now();
-  for (const unit of previewUnits(preview)) {
-    const key = draftKey(unit);
+  for (const { key } of previewUnits(preview)) {
+    if (!key) continue;
     const row = liveTimes.get(key) ?? { english: now, observations: 0 };
     if (row.revision !== preview?.revision) {
       row.observations++;
@@ -71,12 +71,12 @@ function updateLiveTimes() {
 }
 const serviceQueue = new TranslationQueue(
   (caption, signal) => {
-    // A live draft of the same words was already translated: no second model call.
-    const drafted = draftModel.get(draftKey(caption.text));
+    // A draft is reusable only with the same English and price context.
+    const drafted = draftModel.get(draftKey(caption.text, caption.translationContext));
     const timing = captionTimes.get(caption);
     const waited = timing ? performance.now() - timing.settled : 0;
     if (timing) timing.fields.translationQueueMs = waited;
-    if (drafted !== undefined && !caption.translationContext) {
+    if (drafted !== undefined) {
       if (timing) timing.fields.modelMs = 0;
       return Promise.resolve(drafted);
     }
@@ -98,11 +98,8 @@ const serviceQueue = new TranslationQueue(
     if (!status.pending && !status.running) void pumpDrafts();
   } });
 
-// Live English rows that are already complete (every row but the one still
-// being spoken, unless it already ends a sentence) are translated while the
-// local model is idle. Chinese then
-// appears as the sentence ends instead of after the second pass, and the
-// settled caption reuses it when the words agree.
+// Translate stable rows while the model is idle. A row awaiting more
+// speech has no key, even if the recognizer put a period on it.
 const draftModel = new Map<string, string>();
 let drafts: DraftTranslations = {};
 let drafting = false;
@@ -113,9 +110,8 @@ async function pumpDrafts() {
   if (translationStatus.pending || translationStatus.running) return;
   clearTimeout(tailTimer);
   const units = previewUnits(preview);
-  const unit = units.find((text, index) => {
-    const key = draftKey(text);
-    if (draftModel.has(key)) return false;
+  const candidate = units.find(({ unit: text, index, key }) => {
+    if (!key || draftModel.has(key)) return false;
     if (preview?.speechEnded || preview?.translationReady) return true;
     const row = liveTimes.get(key);
     const tail = index === units.length - 1;
@@ -133,15 +129,15 @@ async function pumpDrafts() {
     const clauseEnd = !tail || (/[,;:]$/.test(text) && text.split(/\s+/u).length >= 8);
     return clauseEnd && (row?.observations ?? 0) >= 2;
   });
-  if (!unit) return;
-  const continued = !/[.!?]["”’]*$/.test(unit) && !(preview?.speechEnded && unit === units.at(-1));
+  if (!candidate?.key) return;
+  const { unit, key, context } = candidate;
+  const continued = !/[.!?]["”’]*$/.test(unit) && !(preview?.speechEnded && candidate === units.at(-1));
   drafting = true;
   const session = state.sessionId;
   let done = false;
   try {
-    const text = await serviceTranslate(unit, serviceToken, AbortSignal.timeout(8000), true);
+    const text = await serviceTranslate(unit, serviceToken, AbortSignal.timeout(8000), true, undefined, context);
     if (session !== state.sessionId || !servesTranslation()) return;
-    const key = draftKey(unit);
     draftModel.set(key, text);
     const row = liveTimes.get(key);
     if (row) row.chinese ??= performance.now();
@@ -289,7 +285,8 @@ async function start(source: Source, streamId: string, token: string, sentenceHo
           if (!message.final) return;
           continueListening();
           const { preview: remainingPreview, refineMs, refineQueueMs, ...caption } = message;
-          const live = liveTimes.get(draftKey(caption.text));
+          const key = draftKey(caption.text, caption.translationContext);
+          const live = liveTimes.get(key);
           if (audioOrigin !== undefined) {
             const end = audioOrigin + caption.end * 1000;
             const settled = performance.now();
@@ -298,7 +295,7 @@ async function start(source: Source, streamId: string, token: string, sentenceHo
             recordDiagnostic('capture', 'english_settled', fields);
             captionTimes.set(caption as Caption, { end, settled, early: live?.chinese, fields });
           }
-          liveTimes.delete(draftKey(caption.text));
+          liveTimes.delete(key);
           captions = mergeCaption(captions, caption as Caption);
           if (remainingPreview) preview = mergePreview(preview, { ...remainingPreview, sessionId: message.sessionId }, state.sessionId);
           if (remainingPreview) updateLiveTimes();

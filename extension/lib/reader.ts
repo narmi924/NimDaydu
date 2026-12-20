@@ -1,4 +1,4 @@
-import type { Caption, EnglishPreview, ViewMode } from './types';
+import { draftKey, type Caption, type DraftTranslations, type EnglishPreview, type ViewMode } from './types';
 export type Paragraph = { id: string; captions: Caption[] };
 /** English is immediately readable; Chinese-only mode waits for translations. */
 export function readableCaptions(captions: Caption[], mode: ViewMode, fallback = false): Caption[] {
@@ -21,7 +21,12 @@ export function groupParagraphs(captions: Caption[]): Paragraph[] {
   return paragraphs;
 }
 /** Rows of live English; older services send one paragraph without units. */
-export function previewUnits(preview?: EnglishPreview): string[] {
+export function previewUnits(preview?: EnglishPreview, drafts?: DraftTranslations) {
   if (!preview?.text) return [];
-  return preview.units?.length ? preview.units : [preview.text];
+  const units = preview.units?.length ? preview.units : [preview.text];
+  return units.map((unit, index) => {
+    const context = preview.draftContexts?.[index];
+    const key = context === null ? undefined : draftKey(unit, context);
+    return { unit, index, key, context: context || undefined, zh: key ? drafts?.[key] : undefined };
+  });
 }

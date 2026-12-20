@@ -11,6 +11,7 @@ from collections import deque
 import httpx
 
 from .config import ROOT
+from .segmentation import wait_for_translation
 from .system import IS_WINDOWS
 
 log = logging.getLogger('nimdaydu')
@@ -78,18 +79,42 @@ def normalize_unit_cost(source, context):
 class PriceContext:
     def __init__(self):
         self.recent = deque(maxlen=8)
+        self.partial_label = None
+
+    def _lookup(self, text, start):
+        """Previews can read settled prices, but must never become price references."""
+        if not PRICE.search(text) or not price_readings(text):
+            return ''
+        nearby = [line for end, line in self.recent if 0 <= start - end <= 60 and QUOTED_AMOUNT.search(line)]
+        unit_prices = [line for line in nearby if UNIT_PRICE.search(line)]
+        prices = ' '.join(unit_prices or nearby)[-600:]
+        return prices if normalize_unit_cost(text, prices) != text else ''
+
+    def for_preview(self, text, start, confirmed, previous=''):
+        if wait_for_translation(text, previous):
+            return None
+        context = self._lookup(text, start)
+        # A draft can rewrite "twelve fifty" as "1250". Don't guess a decimal
+        # point from digits alone. Wait for the acoustic review in that case.
+        if not confirmed and not context and COST_CEILING.search(text):
+            return None
+        return context
 
     def for_caption(self, caption):
         text = caption['text']
-        context = ''
+        context = self._lookup(text, caption['start'])
+        # An acoustic cut can split "selling …" from "price is €25".
+        # Rejoin only the adjacent label for later comparisons, never the captions.
+        if self.partial_label and re.match(r'price\b', text, re.I):
+            end, label = self.partial_label
+            if 0 <= caption['start'] - end <= 1.5:
+                text = label + ' ' + text
+        self.partial_label = None
+        if caption.get('incomplete'):
+            label = text.rstrip('…. ').rpartition(' ')[2]
+            if SALE_PRICE.fullmatch(label + ' price'):
+                self.partial_label = (caption['end'], label)
         if PRICE.search(text):
-            if price_readings(text):
-                nearby = [line for end, line in self.recent if 0 <= caption['start'] - end <= 60 and QUOTED_AMOUNT.search(line)]
-                unit_prices = [line for line in nearby if UNIT_PRICE.search(line)]
-                prices = ' '.join(unit_prices or nearby)[-600:]
-                # The browser can reuse its preview unless the translation input changes.
-                if normalize_unit_cost(text, prices) != text:
-                    context = prices
             if self.recent and QUOTED_AMOUNT.search(text):
                 end, previous = self.recent[-1]
                 if 0 <= caption['start'] - end <= 1.5 and UNIT_PRICE.search(previous) and not QUOTED_AMOUNT.search(previous):

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { browser } from 'wxt/browser';
-import { applyTranslation, draftKey, isActive, mergeCaption, mergePreview, readSettings, DEFAULT_SETTINGS, timestamp,
+import { applyTranslation, isActive, mergeCaption, mergePreview, readSettings, DEFAULT_SETTINGS, timestamp,
   type Caption, type CaptureState, type DraftTranslations, type EnglishPreview, type Settings, type Source } from '../../lib/types';
 import type { TranslationStatus } from '../../lib/translation';
 import { connectLocal, type Connection } from '../../lib/connection';
@@ -249,7 +249,7 @@ export default function App() {
     : site === 'Desktop' && currentSource?.title === '桌面音频' ? t('desktopAudio') : currentSource?.title;
   // Chinese-only mode shows live rows only once they have early Chinese.
   const visiblePreview = !search.trim() && Boolean(preview?.text)
-    && (mode !== 'translated' || previewUnits(preview).some(unit => drafts[draftKey(unit)]));
+    && (mode !== 'translated' || previewUnits(preview, drafts).some(row => row.zh));
 
   return <div className="app" style={{ '--caption-size': `${settings.fontSize}px` } as CSSProperties}>
     <header className="header">

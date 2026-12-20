@@ -50,12 +50,40 @@ def test_spoken_price_context_is_recent_and_only_for_ambiguous_amounts():
     assert price_readings('Tickets range from 12-50 euros.') is None
 
 
+def test_preview_cannot_supply_or_evict_a_settled_price():
+    context = PriceContext()
+    cost = 'Production costs must be below twelve fifty euros.'
+    price = 'Our retail price is €25.'
+    context.for_preview(price, 1, False)
+    assert context.for_preview(cost, 2, False) is None
+    context.for_caption({'text': price, 'start': 1, 'end': 2})
+    for _ in range(10):
+        context.for_preview('Our new selling price is €5.', 3, True)
+    assert context.for_preview(cost, 4, False) == price
+    assert context.for_preview(cost, 63, False) is None
+    digits = 'Production cost should be less than 1250 euro.'
+    assert context.for_preview(digits, 4, False) is None
+    assert context.for_preview(digits, 4, True) == ''
+    assert normalize_unit_cost(digits, price) == digits
+
+
 def test_price_reference_keeps_its_value_when_the_label_was_a_previous_row():
     context = PriceContext()
     for text, start, end in [('Our retail price is…', 0, 1), ('about €25.', 1, 3),
                              ('Last year our profit was 50 million euros.', 6, 8)]:
         context.for_caption({'text': text, 'start': start, 'end': end})
     assert context.for_caption({'text': 'Production costs must be below twelve fifty euros.', 'start': 15, 'end': 18}) == 'Our retail price is about €25.'
+
+
+def test_price_label_split_across_adjacent_captions_applies_to_preview_and_final():
+    cost = 'Production cost should be less than twelve fifty euro.'
+    for start, expected in [(73.71, 'selling price is supposed to be €25.'), (76, '')]:
+        prices = PriceContext()
+        prices.for_caption({'text': 'Um, selling…', 'start': 72.53, 'end': 73.65, 'incomplete': True})
+        prices.for_caption({'text': 'price is supposed to be €25.', 'start': start, 'end': start + 1})
+        prices.for_caption({'text': 'The profit aim is fifty million euro.', 'start': 78, 'end': 81})
+        assert prices.for_preview(cost, 85, False) == (expected or None)
+        assert prices.for_caption({'text': cost, 'start': 85, 'end': 94}) == expected
 
 
 def test_cost_ceiling_requires_a_comparable_retail_price_in_the_same_currency():

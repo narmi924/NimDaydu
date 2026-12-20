@@ -1,4 +1,4 @@
-from nimdaydu.segmentation import SentenceAssembler
+from nimdaydu.segmentation import SentenceAssembler, wait_for_translation
 
 
 def setup():
@@ -95,6 +95,19 @@ def test_late_revisions_do_not_rewrite_a_committed_sentence():
     assembler.feed(line('a', 'The price is 100 dollars.', revision=2))
     assembler.flush()
     assert [c['text'] for c in captions(emitted)] == ['The price is 10 dollars.']
+
+
+def test_unfinished_or_conflicting_amounts_wait_even_with_speculative_punctuation():
+    assert wait_for_translation('Yeah, and euro.', 'Our profit target is fifty million,')
+    assert wait_for_translation('Yeah, yeah, and Ah, and euro.', 'The profit aim is fifty million,')
+    for text in ('Our profit target is.', 'We should not.', 'The production cost should not exceed, hopefully,',
+                 'The budget is fifty million.', 'Our profit is fifty million million euros.',
+                 'The cost must be below twelve fifty 1250 euro.',
+                 'The target is fifty million dollars and euro.', 'The cost should be less than twelve.'):
+        assert wait_for_translation(text), text
+    for text in ('Yes.', 'Sounds good.', 'We should not deploy today.', 'The price should be €25.',
+                 'Our target is fifty million euros.', 'Production cost should be below twelve fifty euro.'):
+        assert not wait_for_translation(text), text
 
 
 def test_live_price_and_negation_survive_separate_acoustic_windows():

@@ -1,7 +1,7 @@
 import type { UiLanguage } from './ui-language';
 import { messagesFor } from './ui-messages';
 import { memo } from 'react';
-import { draftKey, timestamp, type DraftTranslations, type EnglishPreview, type ViewMode } from './types';
+import { timestamp, type DraftTranslations, type EnglishPreview, type ViewMode } from './types';
 import { previewUnits, type Paragraph } from './reader';
 
 export function HighlightedText({ text, terms }: { text: string; terms: string[] }) {
@@ -45,9 +45,8 @@ export const ParagraphRow = memo(function ParagraphRow({ paragraph, mode, onEdit
  */
 export const LiveRows = memo(function LiveRows({ preview, mode, drafts = {}, language }: { preview?: EnglishPreview; mode: ViewMode; language: UiLanguage; drafts?: DraftTranslations }) {
   const t = messagesFor(language);
-  const units = previewUnits(preview);
-  const rows = units.map((unit, index) => ({ unit, index, zh: drafts[draftKey(unit)] }))
-    .filter(row => mode !== 'translated' || row.zh);
+  const units = previewUnits(preview, drafts);
+  const rows = units.filter(row => mode !== 'translated' || row.zh);
   if (!rows.length) return null;
   return <section className="live" aria-label={t('liveCaptions')}>
     {rows.map(({ unit, index, zh }) => <div className="unit live" key={index}>

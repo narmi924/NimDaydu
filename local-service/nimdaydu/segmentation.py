@@ -10,7 +10,7 @@ from collections import OrderedDict
 
 HOLD_SECONDS = 0.8
 # One further acoustic result can complete a dangling predicate or amount.
-# The confirmed fragment is available for preview translation throughout.
+# English stays visible even when the fragment is unsafe to translate yet.
 CONTINUATION_SECONDS = 6.8
 OPEN_END = re.compile(r"\b(?:not|never|cannot|\w+n['’]t|a|an|the|of|to|with|be|should|must|will|would|can|could|"
                       r"(?:does|should|must) not exceed|less than|more than|at least|at most)\W*$", re.I)
@@ -125,6 +125,25 @@ def timed_parts(parts, start, end, spans):
 
 def unfinished_amount(text):
     return bool(NUMBER_END.search(text) and AMOUNT_CONTEXT.search(text))
+
+
+def wait_for_translation(text, previous=''):
+    """A pause or an ASR period can arrive before the predicate or amount."""
+    bare = text.rstrip(' .,!;:…')
+    if open_predicate(text) or (len(words(bare)) >= 3 and open_predicate(bare)):
+        return True
+    if unfinished_amount(text) and not re.search(r'[$£€¥]\s*[\d,.]+\W*$', text):
+        return True
+    # A clause break can strand the unit on the next row after a hesitation.
+    if unfinished_amount(previous) and re.search(rf'\b{UNIT}\b', text, re.I):
+        return True
+    # Overlap can repeat a magnitude or append a second, numeric reading.
+    if re.search(r'\b(hundred|thousand|million|billion)[\s,]+\1\b', text, re.I):
+        return True
+    if re.search(rf'\b{NUMBER}\s+{NUMBER}\s+\d{{3,}}\s+{UNIT}\b', text, re.I):
+        return True
+    currencies = re.findall(r'\b(dollar|euro|pound|yen|yuan)s?\b', text.lower())
+    return len(set(currencies)) > 1
 
 
 def continuation(previous, current):

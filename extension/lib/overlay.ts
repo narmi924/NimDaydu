@@ -1,5 +1,5 @@
 import type { Caption, CaptureState, DraftTranslations, EnglishPreview, OverlayMode, ViewMode } from './types';
-import { draftKey, isActive, mergeCaption, mergePreview, applyTranslation } from './types';
+import { isActive, mergeCaption, mergePreview, applyTranslation } from './types';
 import { previewUnits, readableCaptions } from './reader';
 
 /** One line pair in the floating caption: settled (with its own Chinese slot) or live English. */
@@ -19,7 +19,7 @@ export const OVERLAY_HISTORY = 20;
 export function overlayRows(captions: Caption[], preview: EnglishPreview | undefined, mode: ViewMode, drafts: DraftTranslations = {}): OverlayRow[] {
   const translation = (caption: Caption) => caption.translationRevision === caption.revision ? caption.translation : undefined;
   const settled = readableCaptions(captions, mode).slice(-OVERLAY_HISTORY);
-  const live = previewUnits(preview).map((unit, index) => ({ unit, index, zh: drafts[draftKey(unit)] }));
+  const live = previewUnits(preview, drafts);
   if (mode === 'translated') {
     // Chinese only: settled lines, then early Chinese for what is being said.
     return [...settled.map(caption => ({ key: caption.id, zh: translation(caption) })),
