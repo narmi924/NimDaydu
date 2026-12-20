@@ -219,6 +219,29 @@ it('translates finished live rows early and reuses them when the caption settles
   expect((await command('snapshot')).captions[0].translation).toBe('检查可用性。');
 });
 
+it('waits per row and reuses a spoken price only with the same settled context', async () => {
+  const requests: any[] = [];
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (!String(url).endsWith('/translate')) return Response.json({});
+    const body = JSON.parse(String(init?.body));
+    requests.push(body);
+    return Response.json({ text: body.context ? '成本低于12.50欧元。' : '普通翻译。' });
+  });
+  await start(false);
+  const cost = 'Unit cost should be below twelve fifty euros.';
+  const price = 'Our selling price is €25.';
+  const units = ['Sounds good.', 'Our profit target is.', cost];
+  sockets[0]!.emit({ type: 'preview', sessionId: 'session-1', revision: 1, start: 0, end: 3,
+    text: units.join(' '), units, translationReady: true, draftContexts: ['', null, price] });
+  await vi.advanceTimersByTimeAsync(1200);
+  expect(requests).toEqual([{ text: units[0], draft: true }, { text: cost, draft: true, context: price }]);
+  sockets[0]!.emit({ ...settled('sentence:1', cost, 2), translationContext: price });
+  sockets[0]!.emit(settled('sentence:2', cost, 65));
+  await vi.advanceTimersByTimeAsync(5);
+  expect(requests.slice(2)).toEqual([{ text: cost }]);
+  expect((await command('snapshot')).captions.map((c: any) => c.translation)).toEqual(['成本低于12.50欧元。', '普通翻译。']);
+});
+
 it('translates the final programming language even when a similar name was drafted', async () => {
   const requested: string[] = [];
   vi.mocked(fetch).mockImplementation(async (url, init) => {

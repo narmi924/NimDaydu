@@ -447,6 +447,14 @@ a{{color:#b9e7c7}}p{{line-height:1.8}}</style><h1>NimDaydu</h1><p>本机语音�
                     message = {**message, 'translationContext': context}
             elif message.get('type') == 'state':
                 outputs.status(session_id, message['state'])
+            preview = message if message['type'] == 'preview' else message.get('preview')
+            if preview and preview['units']:
+                # Per row: null waits for more speech, an empty string needs no context.
+                units = preview['units']
+                preview['draftContexts'] = [
+                    prices.for_preview(unit, preview['start'], preview['translationReady'], units[i - 1] if i else '')
+                    for i, unit in enumerate(units)
+                ]
             if not outgoing.full():
                 outgoing.put_nowait({**message, 'sessionId': session_id})
 

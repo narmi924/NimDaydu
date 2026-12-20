@@ -69,3 +69,14 @@ it('shows early Chinese for finished live rows, dimmed, in bilingual and Chinese
   expect(overlayRows([], preview, 'translated', drafts)).toEqual([{ key: 'live:0', zh: '再核对日期。', live: true, draft: true }]);
   expect(overlayRows([], preview, 'original', drafts).every(row => !row.zh)).toBe(true);
 });
+
+it('hides cached translations when the amount needs more speech or a different price', () => {
+  const units = ['The target is fifty million.', 'Unit cost should be below twelve fifty euros.'];
+  const price = 'The selling price is €25.';
+  const preview = { ...live(units.join(' '), units), draftContexts: [null, price] };
+  const drafts = { [draftKey(units[0]!)]: '目标为五千万。', [draftKey(units[1]!)]: '成本应低于1250欧元。' };
+  expect(overlayRows([], preview, 'translated', drafts)).toEqual([]);
+  expect(overlayRows([], preview, 'bilingual', drafts).map(row => row.en)).toEqual(units);
+  drafts[draftKey(units[1]!, price)] = '成本应低于12.50欧元。';
+  expect(overlayRows([], preview, 'translated', drafts).map(row => row.zh)).toEqual(['成本应低于12.50欧元。']);
+});

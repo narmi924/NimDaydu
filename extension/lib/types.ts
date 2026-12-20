@@ -22,7 +22,12 @@ export type CaptureState = {
   idleStopAt?: number;
 };
 /** Live English, already cut into the rows its settled captions will take (`units`). */
-export type EnglishPreview = { sessionId: string; revision: number; text: string; start: number; end: number; units?: string[]; speechEnded?: boolean; translationReady?: boolean };
+export type EnglishPreview = {
+  sessionId: string; revision: number; text: string; start: number; end: number;
+  units?: string[]; speechEnded?: boolean; translationReady?: boolean;
+  /** Per unit, null keeps the English visible while Chinese waits for more speech. */
+  draftContexts?: (string | null)[];
+};
 export type Snapshot = { state: CaptureState; captions: Caption[]; preview?: EnglishPreview };
 /** Floating captions on the page: only while it is fullscreen, always, or never. */
 export type OverlayMode = 'fullscreen' | 'always' | 'off';
@@ -63,10 +68,10 @@ export function applyTranslation(captions: Caption[], message: { sessionId: stri
 }
 
 /** Ignore spacing and the final comma or period added by caption assembly. */
-export function draftKey(text: string): string {
+export function draftKey(text: string, context?: string): string {
   const english = text.trim().replace(/\s+/gu, ' ').replace(/([^.,\s])[.,]$/u, '$1');
   // Drafts also travel in plain objects. A spoken "constructor" must be a cache miss.
-  return `en:${english}`;
+  return context ? `ctx:${JSON.stringify([english, context])}` : `en:${english}`;
 }
 
 /** Chinese for live English rows, keyed by draftKey; shown dimmed until the caption settles. */
